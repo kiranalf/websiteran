@@ -13,10 +13,6 @@
     <svg aria-hidden="true" viewBox="0 0 1440 120" preserveAspectRatio="none" class="wave"><path d="M0 60 C240 10 480 110 720 60 S1200 10 1440 70 V120 H0Z" fill="#FBF4E8"/><path d="M0 85 C260 40 520 120 780 80 S1220 50 1440 95 V120 H0Z" fill="#FBF4E8" opacity=".6"/></svg>
     <header class="wrap head">
       <div class="headtext">
-        <nav class="nav" aria-label="Main">
-          <a href="#/" id="nav-home">Home</a>
-          <a href="#/notes" id="nav-notes">Notes</a>
-        </nav>
         <p class="hello">Good day, captain</p>
         <h1>Tide List</h1>
         <label class="quotebox">
@@ -25,7 +21,13 @@
           <small>Tap the quote to change it</small>
         </label>
       </div>
-      <div class="levelcard" id="level"></div>
+      <div class="headside">
+        <div class="levelcard" id="level"></div>
+        <nav class="nav" aria-label="Main">
+          <a href="#/" id="nav-home">Home</a>
+          <a href="#/notes" id="nav-notes">Notes</a>
+        </nav>
+      </div>
     </header>
   </div>
   <div class="wrap toastrow" role="status" aria-live="polite"><span id="toast" class="toast" hidden></span></div>
@@ -50,6 +52,20 @@
       </section>
     </div>
 
+    <section class="wrap" aria-labelledby="habit-h">
+      <div class="card cal">
+        <h2 id="habit-h">Daily tracker</h2>
+        <p class="muted small" id="habit-sum"></p>
+        <div class="hscroll"><div class="habits" id="habits"></div></div>
+        <form class="addform" data-form="habit">
+          <label class="grow"><span class="sr">New daily habit</span><input id="habit-new" type="text" placeholder="New daily habit, e.g. Walk 30 minutes" maxlength="50" required></label>
+          <label class="numin"><span class="fl">Days (optional)</span><input id="habit-days" type="number" min="0" max="365" placeholder="e.g. 30" title="Target days, e.g. 30. Leave empty for a habit with no end. A target also creates a project quest."></label>
+          <label class="numin"><span class="fl">XP per check</span><input id="habit-xp" type="number" min="0" max="100" value="3" title="XP per check"></label>
+          <button class="btn" type="submit">Add habit</button>
+        </form>
+      </div>
+    </section>
+
     <main class="wrap cols">
       <section class="card" aria-labelledby="tasks-h" id="tasks-card">
         <h2 id="tasks-h">Tasks by deadline</h2>
@@ -57,40 +73,45 @@
         <div id="groups"></div>
         <form id="add" class="addform">
           <label class="grow"><span class="sr">New task</span><input id="f-title" type="text" placeholder="Add a new task…" required maxlength="140"></label>
-          <label><span class="sr">Category</span><select id="f-cat" data-xpsync="f"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
-          <label><span class="sr">Project</span><input id="f-proj" list="projects" placeholder="Project (optional)" maxlength="40"><datalist id="projects"></datalist></label>
-          <label><span class="sr">Due date</span><input id="f-due" type="date"></label>
-          <label><span class="sr">Rating</span><select id="f-rate" data-xpsync="f" aria-label="Rating"><option value="1">★ 1 · Easy</option><option value="2">★★ 2</option><option value="3" selected>★★★ 3 · Normal</option><option value="4">★★★★ 4</option><option value="5">★★★★★ 5 · Hard</option></select></label>
-          <label class="xpin"><span class="sr">XP for this task</span><input id="f-xp" type="number" min="0" max="500" aria-label="XP for this task"></label>
+          <label><span class="fl">Category</span><select id="f-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
+          <label><span class="fl">Project</span><input id="f-proj" type="text" list="projects" placeholder="Project (optional)" maxlength="40"><datalist id="projects"></datalist></label>
+          <label><span class="fl">Due date</span><input id="f-due" type="date"></label>
+          <label><span class="fl">Difficulty</span><select id="f-rate" name="rate" data-xpsync="1" aria-label="Rating"><option value="1">Super easy</option><option value="2">Easy</option><option value="3" selected>Normal</option><option value="4">Hard</option><option value="5">Super hard</option></select></label>
+          <label class="xpin"><span class="fl">XP points</span><input id="f-xp" name="xp" type="number" min="0" max="500" aria-label="XP for this task"></label>
           <button class="btn" type="submit">Add task</button>
         </form>
-        <p class="muted small">Rating scales the suggested XP (3 stars = standard). You can type any XP you like, and edit a task later with the pencil.</p>
+        <p class="muted small"><b>XP points</b> = what you earn when the task is done. Difficulty (super easy to super hard) suggests the XP and sets the 1–5 stars, but you can type any number. Edit a task later with the pencil.</p>
       </section>
 
       <aside class="side">
-        <section class="card ocean center" aria-labelledby="pomo-h">
-          <h2 id="pomo-h" class="left">Pomodoro</h2>
-          <div class="row wrapc" id="pomo-modes"></div>
-          <div class="ring">
-            <svg viewBox="0 0 120 120" width="190" height="190" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#FFFDF8" stroke="#BFE3EE" stroke-width="9"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#E07A5F" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
-            <div class="ringtxt"><span id="clock">25:00</span><small id="modelabel">Time to focus</small></div>
-          </div>
-          <div class="row center-row">
-            <button class="btn" id="pomo-toggle" type="button">Start</button>
-            <button class="btn ghost" id="pomo-reset" type="button">Reset</button>
-          </div>
-          <p class="muted small" id="pomo-count"></p>
-        </section>
+        <div class="pair">
+          <section class="card ocean center" aria-labelledby="pomo-h">
+            <h2 id="pomo-h" class="left">Pomodoro</h2>
+            <div class="row wrapc center-row" id="pomo-modes"></div>
+            <div class="row center-row customrow" id="pomo-custom" hidden>
+              <label class="small">Custom minutes <input id="pomo-min" type="number" min="1" max="180" aria-label="Custom minutes"></label>
+            </div>
+            <div class="ring">
+              <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#FFFDF8" stroke="#BFE3EE" stroke-width="9"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#E07A5F" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+              <div class="ringtxt"><span id="clock">25:00</span><small id="modelabel">Time to focus</small></div>
+            </div>
+            <div class="row center-row wrapc">
+              <button class="btn" id="pomo-toggle" type="button">Start</button>
+              <button class="btn ghost" id="pomo-reset" type="button">Reset</button>
+            </div>
+            <p class="muted small" id="pomo-count"></p>
+          </section>
 
-        <section class="card" aria-labelledby="music-h">
-          <h2 id="music-h">Lo-fi radio</h2>
-          <p class="muted small">Soft chords made live in your browser. Press play and keep working.</p>
-          <div class="tracks" id="tracks"></div>
-          <div class="row">
-            <button class="play" id="music-toggle" type="button" aria-label="Play music"></button>
-            <label class="grow vol">Volume<input id="vol" type="range" min="0" max="100" value="50"></label>
-          </div>
-        </section>
+          <section class="card" aria-labelledby="music-h">
+            <h2 id="music-h">Lo-fi radio</h2>
+            <p class="muted small">Soft chords made live in your browser. Press play and keep working.</p>
+            <div class="row wrapc tracks" id="tracks"></div>
+            <div class="row">
+              <button class="play" id="music-toggle" type="button" aria-label="Play music"></button>
+              <label class="grow vol">Volume<input id="vol" type="range" min="0" max="100" value="50"></label>
+            </div>
+          </section>
+        </div>
 
         <section class="card" aria-labelledby="quest-h">
           <h2 id="quest-h">Project quests</h2>
@@ -119,20 +140,6 @@
       </aside>
     </main>
 
-    <section class="wrap" aria-labelledby="habit-h">
-      <div class="card cal">
-        <h2 id="habit-h">Daily tracker</h2>
-        <p class="muted small" id="habit-sum"></p>
-        <div class="hscroll"><div class="habits" id="habits"></div></div>
-        <form class="addform" data-form="habit">
-          <label class="grow"><span class="sr">New daily habit</span><input id="habit-new" type="text" placeholder="New daily habit, e.g. Walk 30 minutes" maxlength="50" required></label>
-          <label class="numin"><span class="sr">Target days (optional)</span><input id="habit-days" type="number" min="0" max="365" placeholder="Days" title="Target days, e.g. 30. Leave empty for a habit with no end. A target also creates a project quest."></label>
-          <label class="numin"><span class="sr">XP per check</span><input id="habit-xp" type="number" min="0" max="100" value="3" title="XP per check"></label>
-          <button class="btn" type="submit">Add habit</button>
-        </form>
-      </div>
-    </section>
-
     <section class="wrap" aria-labelledby="cal-h">
       <div class="card cal">
         <div class="calhead">
@@ -148,7 +155,7 @@
             <button class="pill" id="v-month" type="button">Month</button>
           </div>
         </div>
-        <p class="muted small">Tap a day to cross it off. Holidays are marked in coral.</p>
+        <p class="muted small">Tick a task to finish it, tap its name to edit, or press + to add a task to that day. Holidays are marked in coral.</p>
         <div id="cal"></div>
         <div class="holbox">
           <h3 class="gh">Upcoming holidays</h3>
@@ -168,27 +175,90 @@
 
   <!-- ===== NOTES ===== -->
   <div id="page-notes" class="wrap" hidden>
-    <a class="btn ghost back" href="#/">‹ Back to Home</a>
-    <div class="notes">
-      <section class="card" aria-labelledby="nl-h">
-        <h2 id="nl-h">Notes</h2>
-        <div class="row wrapc">
-          <label class="grow"><span class="sr">Search notes</span><input id="n-search" type="text" placeholder="Search notes…" data-bind="nsearch"></label>
-          <button class="btn" id="n-new" type="button" data-act="nnew">New note</button>
+    <div class="row wrapc subtabs" role="group" aria-label="Notes sections">
+      <button class="pill" id="nt-notes" type="button" data-act="ntab" data-v="notes" aria-pressed="true">Notes</button>
+      <button class="pill" id="nt-jar" type="button" data-act="ntab" data-v="jar" aria-pressed="false">Gratitude jar</button>
+    </div>
+
+    <div id="notes-pane" class="notes">
+      <section class="card edcard" aria-labelledby="ne-h">
+        <div class="row between wrapc">
+          <h2 id="ne-h">Editor</h2>
+          <button class="btn ghost" id="n-expand" type="button" data-act="nexpand" aria-pressed="false">⤢ Expand</button>
         </div>
-        <ul class="nlist" id="n-list"></ul>
-      </section>
-      <section class="card" aria-labelledby="ne-h">
-        <h2 id="ne-h" class="sr">Note editor</h2>
         <p class="empty" id="n-empty">Pick a note or create a new one.</p>
         <div id="n-editor" hidden>
-          <label class="small muted">Title<input id="n-title" type="text" data-bind="ntitle" maxlength="100" placeholder="Untitled"></label>
-          <label class="small muted">Note<textarea id="n-body" data-bind="nbody" rows="16" placeholder="Write anything here. It saves by itself."></textarea></label>
+          <label class="fld"><span class="fl">Title</span><input id="n-title" type="text" data-bind="ntitle" maxlength="100" placeholder="Untitled"></label>
+          <div class="nmeta3">
+            <label><span class="fl">Folder</span><input id="n-folder" type="text" list="folders" data-bind="nfolder" maxlength="40" placeholder="e.g. Work"><datalist id="folders"></datalist></label>
+            <label><span class="fl">Category</span><select id="n-cat" data-bind="ncat"><option value="General">General</option><option value="Work">Work</option><option value="Personal">Personal</option><option value="Study">Study</option><option value="Idea">Idea</option><option value="Journal">Journal</option></select></label>
+            <label><span class="fl">Project</span><input id="n-proj" type="text" list="projects" data-bind="nproj" maxlength="40" placeholder="Link to a project"></label>
+          </div>
+          <label class="fld"><span class="fl">Tags (separate with commas)</span><input id="n-tags" type="text" data-bind="ntags" maxlength="120" placeholder="e.g. idea, meeting, health"></label>
+          <span class="fl" id="n-body-l">Note</span>
+          <div class="rtebar" role="toolbar" aria-label="Text formatting">
+            <button type="button" data-act="fmt" data-cmd="bold" aria-label="Bold" title="Bold (Ctrl+B)" aria-pressed="false"><b>B</b></button>
+            <button type="button" data-act="fmt" data-cmd="italic" aria-label="Italic" title="Italic (Ctrl+I)" aria-pressed="false"><i>I</i></button>
+            <button type="button" data-act="fmt" data-cmd="underline" aria-label="Underline" title="Underline (Ctrl+U)" aria-pressed="false"><u>U</u></button>
+            <button type="button" data-act="fmt" data-cmd="strikeThrough" aria-label="Strikethrough" title="Strikethrough" aria-pressed="false"><s>S</s></button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" data-act="fmt" data-cmd="h3" aria-label="Heading" title="Heading">H</button>
+            <button type="button" data-act="fmt" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">• List</button>
+            <button type="button" data-act="fmt" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">1. List</button>
+            <button type="button" data-act="fmt" data-cmd="quote" aria-label="Quote" title="Quote">❝</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" data-act="ins" data-v="link" aria-label="Insert link or attachment link" title="Insert link or attachment link">🔗 Link</button>
+            <button type="button" data-act="ins" data-v="image" aria-label="Insert picture" title="Insert picture">🖼 Picture</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" data-act="fmt" data-cmd="removeFormat" aria-label="Clear formatting" title="Clear formatting">Tx</button>
+          </div>
+          <div id="n-body" class="rte" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="n-body-l" data-bind="nbody" data-placeholder="Write anything here. It saves by itself."></div>
+          <p class="small muted">Tip: hold Ctrl (or Cmd) and click a link to open it. For PDF or Word files, upload them to Google Drive and paste the share link.</p>
           <div class="row wrapc between">
             <span class="small muted" id="n-meta"></span>
             <button class="btn ghost" type="button" data-act="ndel">Delete note</button>
           </div>
         </div>
+      </section>
+      <section class="card listcard" aria-labelledby="nl-h">
+        <h2 id="nl-h">Notes</h2>
+        <div class="row wrapc">
+          <label class="grow"><span class="sr">Search notes</span><input id="n-search" type="text" placeholder="Search notes, tags, folders…" data-bind="nsearch"></label>
+          <button class="btn" id="n-new" type="button" data-act="nnew">New note</button>
+        </div>
+        <div class="nfilters">
+          <label><span class="fl">Folder</span><select id="nf-folder" data-nf="folder"></select></label>
+          <label><span class="fl">Category</span><select id="nf-cat" data-nf="cat"></select></label>
+          <label><span class="fl">Tag</span><select id="nf-tag" data-nf="tag"></select></label>
+          <label><span class="fl">Project</span><select id="nf-proj" data-nf="proj"></select></label>
+        </div>
+        <ul class="nlist" id="n-list"></ul>
+      </section>
+    </div>
+
+    <div id="jar-pane" class="jarwrap" hidden>
+      <section class="card ocean" aria-labelledby="jar-h">
+        <h2 id="jar-h" class="sr">Gratitude jar</h2>
+        <label class="jarname"><span class="fl">Jar name (tap to rename)</span><input id="jar-name" type="text" maxlength="40" data-bind="jarname"></label>
+        <p class="muted small" id="jar-theme"></p>
+        <p class="muted small" id="jar-sum"></p>
+        <div id="jar"></div>
+        <p class="jarread" id="jar-read" role="status"></p>
+        <div id="jar-full"></div>
+      </section>
+      <section class="card" aria-labelledby="jar-add-h">
+        <h2 id="jar-add-h">What are you grateful for?</h2>
+        <p class="muted small">Each jar holds 30 messages. When it is full it joins your collection, and a new jar with a new theme begins. Tap an item to read its message.</p>
+        <form class="addform" data-form="jar">
+          <label class="grow"><span class="sr">Gratitude message</span><input id="jar-new" type="text" maxlength="200" placeholder="Today I am grateful for…" required></label>
+          <button class="btn" type="submit">Add to the jar</button>
+        </form>
+        <ul class="glist" id="glist"></ul>
+      </section>
+      <section class="card collection" id="collection" aria-labelledby="col-h" hidden>
+        <h2 id="col-h">Collection</h2>
+        <p class="muted small">Your full jars. Tap one to read its messages again.</p>
+        <div class="jarcards" id="jarcards"></div>
       </section>
     </div>
   </div>
@@ -201,6 +271,39 @@
       <input id="bk-file" type="file" accept="application/json,.json" hidden>
     </p>
   </footer>
+
+  <dialog id="ev-dlg" aria-labelledby="ev-h">
+    <form id="ev-form" data-form="ev">
+      <h2 id="ev-h">Edit task</h2>
+      <label class="fld"><span class="fl">Title</span><input name="title" type="text" maxlength="140" required></label>
+      <div class="evrow">
+        <label class="fld"><span class="fl">Date</span><input name="date" type="date"></label>
+        <label class="fld"><span class="fl">Category</span><select name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
+      </div>
+      <div class="evrow">
+        <label class="fld"><span class="fl">Difficulty</span><select name="rate" data-xpsync="1"><option value="1">Super easy</option><option value="2">Easy</option><option value="3" selected>Normal</option><option value="4">Hard</option><option value="5">Super hard</option></select></label>
+        <label class="fld"><span class="fl">XP points</span><input name="xp" type="number" min="0" max="500"></label>
+      </div>
+      <label class="fld"><span class="fl">Project (optional)</span><input name="proj" type="text" list="projects" maxlength="40"></label>
+      <label class="check"><input name="done" type="checkbox"> Done</label>
+      <p class="small muted">XP points = what you earn when this task is done. Difficulty suggests it, and you can type any number.</p>
+      <div class="row wrapc between">
+        <button class="btn ghost" id="ev-del" type="button" data-act="evdel">Delete</button>
+        <div class="row"><button class="btn ghost" type="button" data-act="evcancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ins-dlg" aria-labelledby="ins-h">
+    <form id="ins-form" data-form="ins">
+      <h2 id="ins-h">Insert link</h2>
+      <label class="fld"><span class="fl" id="ins-ul">Link address</span><input name="url" type="text" placeholder="https://…" autocomplete="off"></label>
+      <label class="fld" id="ins-text"><span class="fl">Text to show (optional)</span><input name="text" type="text" maxlength="120"></label>
+      <label class="fld" id="ins-file"><span class="fl">Or choose a picture from this device</span><input name="file" type="file" accept="image/*"></label>
+      <p class="small muted" id="ins-hint"></p>
+      <div class="row wrapc between"><span></span><div class="row"><button class="btn ghost" type="button" data-act="inscancel">Cancel</button><button class="btn" type="submit">Insert</button></div></div>
+    </form>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

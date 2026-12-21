@@ -18,9 +18,12 @@
   };
   const RANKS = ['Tadpole', 'Shell Collector', 'Tide Walker', 'Reef Ranger', 'Wave Rider', 'Deep Diver'];
   const HABIT_XP = 3;
+  const JAR_MAX = 30;
   const baseXp = (cat, rating) => Math.max(1, Math.round(CATS[cat].pts * Number(rating) / 3));
   const taskXp = (t) => (t.xp != null ? t.xp : CATS[t.cat].pts);
   const stars = (n) => '★'.repeat(n || 3);
+  const RLABEL = ['Super easy', 'Easy', 'Normal', 'Hard', 'Super hard'];
+  const rateOpts = (cur) => RLABEL.map((l, i) => '<option value="' + (i + 1) + '"' + (i + 1 === cur ? ' selected' : '') + '>' + l + '</option>').join('');
   const projLink = (name) => '#/project/' + encodeURIComponent(name);
   const fmtDate = (k) => { const d = parse(k); return DN[d.getDay()] + ', ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear(); };
 
@@ -35,13 +38,21 @@
     pdata: {},      // project name -> { desc, notes, due }
     notes: [],      // { id, title, body, updated }
     holidays: {},   // your own special days: 'YYYY-MM-DD' -> name
-    flowers: 0
+    flowers: 0,
+    jarNames: {},   // jar number -> your own name
+    jar: []         // { id, text, date, t (shell type), c (colour), dx, dy, r }
   };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* ignore */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+  S.jar.forEach((g, i) => { if (g.jarNo == null) g.jarNo = Math.floor(i / JAR_MAX); });
+  let saveWarned = false;
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); saveWarned = false; } catch (e) {
+      if (!saveWarned && e && e.name && /quota/i.test(e.name + ' ' + e.message)) { saveWarned = true; toast('Browser storage is full. Download a backup and remove big pictures.'); }
+    }
+  };
 
   // ---------- ui state (not saved) ----------
-  const U = { editId: null, filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
+  const U = { nwide: false, range: null, viewNo: 0, ntab: 'notes', nf: { folder: '', cat: '', tag: '', proj: '' }, jarSel: null, jarNew: null, jarView: null, evId: null, editId: null, filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
   const todayKey = () => ymd(new Date());
 
   function toast(msg) {
@@ -240,13 +251,13 @@
 
   function editRow(t) {
     const opts = (cur) => ['work', 'personal', 'side'].map((k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + CATS[k].label + '</option>').join('');
-    const ro = [1, 2, 3, 4, 5].map((i) => '<option value="' + i + '"' + (i === (t.rating || 3) ? ' selected' : '') + '>' + stars(i) + ' ' + i + '</option>').join('');
+    const ro = rateOpts(t.rating || 3);
     return '<li class="task editing"><form class="tedit" data-form="tedit" data-id="' + t.id + '">' +
-      '<label class="grow"><span class="sr">Title</span><input id="te-title" type="text" value="' + esc(t.title) + '" maxlength="140" required></label>' +
-      '<label><span class="sr">Category</span><select id="te-cat" data-xpsync="te">' + opts(t.cat) + '</select></label>' +
-      '<label><span class="sr">Rating</span><select id="te-rate" data-xpsync="te">' + ro + '</select></label>' +
-      '<label class="xpin"><span class="sr">XP</span><input id="te-xp" type="number" min="0" max="500" value="' + taskXp(t) + '" aria-label="XP"></label>' +
-      '<label><span class="sr">Due date</span><input id="te-due" type="date" value="' + esc(t.due || '') + '"></label>' +
+      '<label class="grow"><span class="sr">Title</span><input name="title" type="text" value="' + esc(t.title) + '" maxlength="140" required></label>' +
+      '<label><span class="fl">Category</span><select name="cat" data-xpsync="1">' + opts(t.cat) + '</select></label>' +
+      '<label><span class="fl">Difficulty</span><select name="rate" data-xpsync="1">' + ro + '</select></label>' +
+      '<label class="xpin"><span class="fl">XP points</span><input name="xp" type="number" min="0" max="500" value="' + taskXp(t) + '" aria-label="XP"></label>' +
+      '<label><span class="fl">Due date</span><input name="due" type="date" value="' + esc(t.due || '') + '"></label>' +
       '<button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-act="tcancel">Cancel</button></form></li>';
   }
 
@@ -256,7 +267,7 @@
     return '<li class="task' + (t.done ? ' done' : '') + '">' +
       '<input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? ' checked' : '') + ' aria-label="Mark done: ' + esc(t.title) + '">' +
       '<span class="t-main"><span class="t-title">' + esc(t.title) + '</span><span class="t-meta">' + (t.proj ? '<a href="' + projLink(t.proj) + '">' + esc(t.proj) + '</a> · ' : '') + dueLabel(t.due) + '</span></span>' +
-      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="stars" role="img" aria-label="Rating ' + (t.rating || 3) + ' of 5" title="Rating ' + (t.rating || 3) + ' of 5">' + stars(t.rating) + '</span><span class="xp">+' + taskXp(t) + ' XP</span>' +
+      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="stars" role="img" aria-label="Rating ' + (t.rating || 3) + ' of 5" title="' + RLABEL[(t.rating || 3) - 1] + ' (' + (t.rating || 3) + ' of 5)">' + stars(t.rating) + '</span><span class="xp">+' + taskXp(t) + ' XP</span>' +
       '<button class="edit" type="button" data-act="tedit" data-id="' + t.id + '" aria-label="Edit ' + esc(t.title) + '">✎</button>' +
       '<button class="del" type="button" data-act="del" data-id="' + t.id + '" aria-label="Delete ' + esc(t.title) + '">×</button></li>';
   }
@@ -309,14 +320,14 @@
         '<button class="btn ghost" type="button" data-act="trackdel">Remove tracker</button></div></div>';
     } else {
       track = '<form class="trackbox" data-form="ptrack"><h3 class="gh">Daily tracker</h3><p class="small muted">Turn this project into a daily challenge, like a 30-day walking streak. A box appears for each day.</p>' +
-        '<div class="row wrapc"><label class="numin"><span class="sr">Days</span><input id="ptr-days" type="number" min="1" max="365" value="30" aria-label="Days"></label>' +
-        '<label class="numin"><span class="sr">XP per day</span><input id="ptr-xp" type="number" min="0" max="100" value="3" aria-label="XP per day"></label>' +
+        '<div class="row wrapc"><label class="numin"><span class="fl">Days</span><input id="ptr-days" type="number" min="1" max="365" value="30" aria-label="Days"></label>' +
+        '<label class="numin"><span class="fl">XP per day</span><input id="ptr-xp" type="number" min="0" max="100" value="3" aria-label="XP per day"></label>' +
         '<button class="btn" type="submit">Start tracker</button></div></form>';
     }
     const left = pd.due ? diffDays(pd.due, todayKey()) : null;
     const dueNote = left === null ? '' : left < 0 ? 'Past deadline by ' + (-left) + ' day' + (left === -1 ? '' : 's') : left === 0 ? 'Due today' : left + ' day' + (left === 1 ? '' : 's') + ' left';
     $('#page-project').innerHTML =
-      '<a class="btn ghost back" href="#/">‹ Back to Home</a>' +
+      
       '<div class="card proj">' +
         '<p class="gh">Project quest</p>' +
         '<h2 class="ptitle">' + esc(name) + '</h2>' +
@@ -334,12 +345,15 @@
             (ts.length ? '<ul class="list" style="list-style:none;margin:0 0 14px;padding:0">' + ts.map(taskRow).join('') + '</ul>' : '') +
             '<form class="addform" data-form="ptask">' +
               '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
-              '<label><span class="sr">Category</span><select id="pt-cat" data-xpsync="pt"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
-              '<label><span class="sr">Due date</span><input id="pt-due" type="date"></label>' +
-              '<label><span class="sr">Rating</span><select id="pt-rate" data-xpsync="pt">' + [1, 2, 3, 4, 5].map((i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + stars(i) + ' ' + i + '</option>').join('') + '</select></label>' +
-              '<label class="xpin"><span class="sr">XP</span><input id="pt-xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
+              '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
+              '<label><span class="fl">Due date</span><input id="pt-due" type="date"></label>' +
+              '<label><span class="fl">Difficulty</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
+              '<label class="xpin"><span class="fl">XP points</span><input id="pt-xp" name="xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
               '<button class="btn" type="submit">Add task</button>' +
             '</form>' +
+            '<h3 class="gh" style="margin-top:20px">Notes</h3>' +
+            (S.notes.filter((n) => n.proj === name).length ? '<ul class="plist">' + S.notes.filter((n) => n.proj === name).map((n) => '<li><button class="linkbtn" type="button" data-act="gonote" data-id="' + n.id + '">' + esc(n.title || 'Untitled') + '</button></li>').join('') + '</ul>' : '<p class="small muted">No notes linked to this project yet.</p>') +
+            '<button class="btn ghost" type="button" data-act="pnewnote">New note for this project</button>' +
           '</div>' +
         '</div>' +
         '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="pdel">Delete project</button></div>' +
@@ -347,22 +361,262 @@
   }
 
   // ---------- notes sub-page ----------
+  const NOTE_CATS = ['General', 'Work', 'Personal', 'Study', 'Idea', 'Journal'];
+  const uniq = (a) => Array.from(new Set(a)).sort((x, y) => x.localeCompare(y));
+  const noteCat = (n) => n.cat || 'General';
   const curNote = () => S.notes.find((n) => n.id === U.noteId);
+  const parseTags = (v) => uniq(v.split(',').map((x) => x.trim().replace(/^#+/, '').toLowerCase()).filter(Boolean));
+
+  function fillSelect(sel, key, first, items, extra) {
+    const el = $(sel);
+    if (U.nf[key] && U.nf[key] !== '__none' && items.indexOf(U.nf[key]) === -1) U.nf[key] = '';
+    el.innerHTML = '<option value="">' + first + '</option>' + (extra || '') + items.map((x) => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('');
+    el.value = U.nf[key];
+  }
+
   function renderNotes() {
-    const q = U.nsearch.trim().toLowerCase();
-    const list = S.notes.filter((n) => !q || (n.title + ' ' + n.body).toLowerCase().indexOf(q) !== -1).sort((a, b) => b.updated - a.updated);
-    $('#n-list').innerHTML = list.length ? list.map((n) =>
-      '<li><button type="button" class="nitem" data-act="nopen" data-id="' + n.id + '" aria-pressed="' + (n.id === U.noteId) + '"><b>' + esc(n.title || 'Untitled') + '</b><small>' + esc((n.body || '').replace(/\s+/g, ' ').slice(0, 60) || 'Empty note') + '</small></button></li>').join('')
-      : '<li class="empty">' + (S.notes.length ? 'No notes match your search.' : 'No notes yet. Press New note.') + '</li>';
+    const folders = uniq(S.notes.map((n) => n.folder || '').filter(Boolean));
+    fillSelect('#nf-folder', 'folder', 'All folders', folders, '<option value="__none">No folder</option>');
+    fillSelect('#nf-cat', 'cat', 'All categories', NOTE_CATS);
+    fillSelect('#nf-tag', 'tag', 'All tags', uniq([].concat.apply([], S.notes.map((n) => n.tags || []))));
+    fillSelect('#nf-proj', 'proj', 'All projects', uniq(S.notes.map((n) => n.proj || '').filter(Boolean)));
+    $('#folders').innerHTML = folders.map((f) => '<option value="' + esc(f) + '">').join('');
+    const q = U.nsearch.trim().toLowerCase(); const f = U.nf;
+    const list = S.notes.filter((n) =>
+      (!q || [n.title, n.body, n.folder, n.proj, (n.tags || []).join(' ')].join(' ').toLowerCase().indexOf(q) !== -1) &&
+      (!f.folder || (f.folder === '__none' ? !n.folder : n.folder === f.folder)) &&
+      (!f.cat || noteCat(n) === f.cat) && (!f.tag || (n.tags || []).indexOf(f.tag) !== -1) && (!f.proj || n.proj === f.proj)
+    ).sort((a, b) => ((a.folder ? 0 : 1) - (b.folder ? 0 : 1)) || (a.folder || '').localeCompare(b.folder || '') || b.updated - a.updated);
+    const grouped = list.some((n) => n.folder);
+    let html = ''; let last = null;
+    list.forEach((n) => {
+      const key = n.folder || '';
+      if (grouped && key !== last) html += '<li class="nfh">' + (key ? '📁 ' + esc(key) : 'No folder') + '</li>';
+      last = key;
+      const chips = '<span class="ntag cat">' + esc(noteCat(n)) + '</span>' + (n.proj ? '<span class="ntag pj">' + esc(n.proj) + '</span>' : '') + (n.tags || []).map((t) => '<span class="ntag">#' + esc(t) + '</span>').join('');
+      html += '<li><button type="button" class="nitem" data-act="nopen" data-id="' + n.id + '" aria-pressed="' + (n.id === U.noteId) + '"><b>' + esc(n.title || 'Untitled') + '</b><small>' + esc((n.body || '').replace(/\s+/g, ' ').slice(0, 60) || 'Empty note') + '</small><span class="ntags">' + chips + '</span></button></li>';
+    });
+    $('#n-list').innerHTML = html || '<li class="empty">' + (S.notes.length ? 'No notes match these filters.' : 'No notes yet. Press New note.') + '</li>';
     const n = curNote();
     $('#n-editor').hidden = !n; $('#n-empty').hidden = !!n;
-    if (n && document.activeElement !== $('#n-title') && document.activeElement !== $('#n-body')) loadEditor(n);
+    if (n && !$('#n-editor').contains(document.activeElement)) loadEditor(n);
     if (n) noteMeta(n);
   }
-  function loadEditor(n) { $('#n-title').value = n.title; $('#n-body').value = n.body; }
+  function loadEditor(n) {
+    $('#n-title').value = n.title; $('#n-body').innerHTML = noteHtml(n); $('#n-folder').value = n.folder || '';
+    $('#n-cat').value = noteCat(n); $('#n-proj').value = n.proj || ''; $('#n-tags').value = (n.tags || []).join(', ');
+  }
   function noteMeta(n) {
     const d = new Date(n.updated);
     $('#n-meta').textContent = 'Saved ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function newNote(extra) {
+    const n = Object.assign({ id: S.nextId++, title: '', body: '', folder: '', cat: 'General', proj: '', tags: [], updated: Date.now() }, extra || {});
+    S.notes.push(n); U.noteId = n.id; save(); return n;
+  }
+  // ----- rich text editor -----
+  const normUrl = (u) => {
+    u = (u || '').trim(); if (!u) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+    return /^(https?:|mailto:)/i.test(u) ? u : '';
+  };
+  const BAD = ['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'LINK', 'META'];
+  const KEEP = ['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'p', 'div', 'ul', 'ol', 'li', 'h2', 'h3', 'blockquote', 'span'];
+  function cleanNode(n) {
+    if (n.nodeType === 3) return esc(n.nodeValue);
+    if (n.nodeType !== 1 || BAD.indexOf(n.tagName) !== -1) return '';
+    const inner = Array.prototype.map.call(n.childNodes, cleanNode).join(''); const t = n.tagName.toLowerCase();
+    if (KEEP.indexOf(t) !== -1) return '<' + t + '>' + inner + '</' + t + '>';
+    if (t === 'br') return '<br>';
+    if (t === 'a') { const u = normUrl(n.getAttribute('href')); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>' : inner; }
+    if (t === 'img') { const src = n.getAttribute('src') || ''; return /^(https?:|data:image\/(png|jpe?g|gif|webp);base64,)/i.test(src) ? '<img src="' + esc(src) + '" alt="' + esc(n.getAttribute('alt') || '') + '">' : ''; }
+    return inner;
+  }
+  const cleanHtml = (html) => Array.prototype.map.call(new DOMParser().parseFromString('<body>' + html, 'text/html').body.childNodes, cleanNode).join('');
+  const noteHtml = (n) => (n.html != null ? cleanHtml(n.html) : esc(n.body || '').replace(/\n/g, '<br>'));
+
+  function syncBody() {
+    const n = curNote(); const ed = $('#n-body'); if (!n) return;
+    if (!ed.textContent.trim() && !ed.querySelector('img')) ed.innerHTML = '';
+    n.html = ed.innerHTML; n.body = (ed.innerText || ed.textContent || '').trim();
+    n.updated = Date.now(); save(); noteMeta(n); renderNotes();
+  }
+  function restoreRange() {
+    const ed = $('#n-body'); ed.focus(); const sel = window.getSelection();
+    if (U.range && ed.contains(U.range.commonAncestorContainer)) { sel.removeAllRanges(); sel.addRange(U.range); }
+    else { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+  }
+  function fmt(cmd) {
+    const ed = $('#n-body'); ed.focus();
+    if (cmd === 'h3' || cmd === 'quote') {
+      const want = cmd === 'h3' ? 'h3' : 'blockquote';
+      const cur = String(document.queryCommandValue('formatBlock')).toLowerCase();
+      document.execCommand('formatBlock', false, cur === want ? 'p' : want);
+    } else document.execCommand(cmd, false, null);
+    syncBody(); updateBar();
+  }
+  function updateBar() {
+    const ed = $('#n-body'); const sel = window.getSelection();
+    if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+    U.range = sel.getRangeAt(0).cloneRange();
+    ['bold', 'italic', 'underline', 'strikeThrough'].forEach((c) => {
+      const b = document.querySelector('.rtebar [data-cmd="' + c + '"]'); if (b) b.setAttribute('aria-pressed', String(document.queryCommandState(c)));
+    });
+  }
+  function readImage(file, cb) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 900 / Math.max(img.width, img.height)); const w = Math.round(img.width * k); const h = Math.round(img.height * k);
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h); cb(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => toast('Could not read that picture');
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function insertImage(src) { restoreRange(); document.execCommand('insertHTML', false, '<img src="' + esc(src) + '" alt="">'); syncBody(); }
+  function insertLink(url, text) {
+    restoreRange(); const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) document.execCommand('createLink', false, url);
+    else document.execCommand('insertHTML', false, '<a href="' + esc(url) + '">' + esc(text || url) + '</a>&nbsp;');
+    $('#n-body').querySelectorAll('a').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+    syncBody();
+  }
+  function openIns(mode) {
+    const f = $('#ins-form'); f.reset(); f.dataset.mode = mode;
+    $('#ins-h').textContent = mode === 'link' ? 'Insert link' : 'Insert picture';
+    $('#ins-ul').textContent = mode === 'link' ? 'Link address (web page, Google Drive file, …)' : 'Picture address (optional if you choose a file)';
+    $('#ins-text').hidden = mode !== 'link'; $('#ins-file').hidden = mode !== 'image';
+    $('#ins-hint').textContent = mode === 'link' ? 'For PDF or Word files, upload them to Google Drive first and paste the share link here.' : 'Pictures are shrunk and saved inside this browser, so many big pictures can fill the storage.';
+    const dlg = $('#ins-dlg'); if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    f.elements.url.focus();
+  }
+
+  function renderNotesPage() {
+    $('#notes-pane').classList.toggle('wide', U.nwide);
+    $('#n-expand').setAttribute('aria-pressed', String(U.nwide)); $('#n-expand').textContent = U.nwide ? '⤡ Collapse' : '⤢ Expand';
+    $('#notes-pane').hidden = U.ntab !== 'notes'; $('#jar-pane').hidden = U.ntab !== 'jar';
+    $('#nt-notes').setAttribute('aria-pressed', U.ntab === 'notes'); $('#nt-jar').setAttribute('aria-pressed', U.ntab === 'jar');
+    if (U.ntab === 'notes') { renderNotes(); loadCurrent(); } else renderJar();
+  }
+
+  // ---------- gratitude jar ----------
+  // Each jar holds 30 messages. A full jar moves to the collection and the next jar uses the next theme.
+  const PALETTE = [['#F9C7B8', '#C9735C'], ['#F7A8C0', '#B8527A'], ['#CDBDF2', '#7660B8'], ['#FFE7A8', '#B8902F'], ['#A8E0D4', '#3F8C7C'], ['#FFD0A0', '#C07A2E'], ['#BFE3EE', '#2F7A94']];
+  const A = (f, s) => 'fill="' + f + '" stroke="' + s + '" stroke-width="1.5" stroke-linejoin="round"';
+  const rot = (n, fn) => Array.from({ length: n }, (_, i) => fn(i * 360 / n)).join('');
+  const HEART = 'M20 35 C4 24 3 10 13 8 C17 7 20 10 20 13 C20 10 23 7 27 8 C37 10 36 24 20 35Z';
+  const THEMES = [
+    { name: 'Seashells', noun: 'shell', lid: ['#D9B48A', '#8A6A45'], rib: '#E07A5F', face: [22, 22, 21, 31, 22, 19, 22, 21], items: [
+      (f, s) => '<path d="M20 36 L5 21 Q3 8 20 5 Q37 8 35 21Z" ' + A(f, s) + '/><path d="M20 36 L9 13 M20 36 L15 8 M20 36 L25 8 M20 36 L31 13" stroke="' + s + '" stroke-width="1" opacity=".4" fill="none"/><path d="M15 36 H25 L23 39 H17Z" fill="' + s + '"/>',
+      (f, s) => '<circle cx="20" cy="21" r="14" ' + A(f, s) + '/><path d="M20 21 m-1 0 a3 3 0 1 1 3 3 a6.5 6.5 0 1 1 -8 -6 a10 10 0 1 1 13 11" fill="none" stroke="' + s + '" stroke-width="1.3" stroke-linecap="round" opacity=".3"/>',
+      (f, s) => '<polygon points="20,3 25,15 38,15 28,23 32,36 20,28 8,36 12,23 2,15 15,15" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M20 3 L27 14 L13 14Z M13 14 L28 14 L31 25 L10 25Z M10 25 L31 25 L35 37 L6 37Z" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M4 24 Q4 8 20 8 Q36 8 36 24 Q36 34 20 34 Q4 34 4 24Z" ' + A(f, s) + '/><path d="M20 9 V33 M12 11 Q9 22 13 33 M28 11 Q31 22 27 33" fill="none" stroke="' + s + '" stroke-width="1" opacity=".3"/>',
+      (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M5 24 Q5 6 22 6 Q35 8 35 24 Q35 34 20 36 Q8 34 5 24Z" ' + A(f, s) + '/><path d="M12 10 Q8 22 14 34 M20 7 Q16 22 22 36 M28 8 Q26 22 30 33" fill="none" stroke="' + s + '" stroke-width="1" opacity=".3"/>',
+      (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/>' + rot(5, (r) => '<path d="M20 6 Q23 13 20 18 Q17 13 20 6Z" fill="' + s + '" opacity=".25" transform="rotate(' + r + ' 20 20)"/>')
+    ] },
+    { name: 'Flower garden', noun: 'flower', lid: ['#9CCB8F', '#4E7F45'], rib: '#F7A8C0', face: [20, 24, 20, 20, 20, 20, 13, 21], items: [
+      (f, s) => rot(8, (a) => '<ellipse cx="20" cy="9" rx="4.5" ry="8" ' + A(f, s) + ' transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="10" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/>',
+      (f, s) => '<path d="M20 32 V39" stroke="#4E9A63" stroke-width="2.5" stroke-linecap="round"/><path d="M9 13 Q8 29 20 33 Q32 29 31 13 L25.5 19 L20 10 L14.5 19Z" ' + A(f, s) + '/>',
+      (f, s) => rot(12, (a) => '<ellipse cx="20" cy="7.5" rx="3" ry="6.5" ' + A(f, s) + ' transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="11" fill="#D9A06A" stroke="' + s + '" stroke-width="1.2"/>',
+      (f, s) => rot(5, (a) => '<circle cx="20" cy="10.5" r="7.5" ' + A(f, s) + ' transform="rotate(' + a + ' 20 21)"/>') + '<circle cx="20" cy="21" r="8" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/>',
+      (f, s) => rot(6, (a) => '<ellipse cx="20" cy="9" rx="4" ry="9" ' + A(f, s) + ' transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="8" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/>',
+      (f, s) => [[12, 12], [28, 12], [12, 28], [28, 28]].map((p) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="9.5" ' + A(f, s) + '/>').join('') + '<circle cx="20" cy="20" r="7" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/>',
+      (f, s) => '<path d="M20 20 V28" stroke="#4E9A63" stroke-width="2.5"/>' + rot(6, (a) => '<circle cx="20" cy="6.5" r="4" ' + A(f, s) + ' transform="rotate(' + a + ' 20 14)"/>') + '<circle cx="20" cy="14" r="6.5" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/><path d="M12 28 H28 L25 38 H15Z" fill="#D9A06A" stroke="#B9824F" stroke-width="1.5" stroke-linejoin="round"/>',
+      (f, s) => [0, 90, 180, 270].map((a) => '<path d="M0 0 C-8 -9 -10 -15 -5 -16 C-2 -16.5 0 -14 0 -11.5 C0 -14 2 -16.5 5 -16 C10 -15 8 -9 0 0Z" ' + A(f, s) + ' transform="translate(20 21) rotate(' + a + ')"/>').join('')
+    ] },
+    { name: 'Sweet shop', noun: 'sweet', lid: ['#F7A8C0', '#B8527A'], rib: '#FFE27A', face: [20, 15, 15, 26, 13, 24, 19, 12], items: [
+      (f, s) => '<path d="M10 20 L1.5 11 V29Z M30 20 L38.5 11 V29Z" fill="' + s + '" opacity=".55"/><ellipse cx="20" cy="20" rx="12" ry="10" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M20 28 V39" stroke="#C9A27A" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="15.5" r="13" ' + A(f, s) + '/><path d="M20 15.5 m0 0 a3 3 0 1 1 3 3 a6 6 0 1 1 -9 -5" fill="none" stroke="' + s + '" stroke-width="1.3" opacity=".35" stroke-linecap="round"/>',
+      (f, s) => '<path d="M9 22 H31 L28 37 H12Z" fill="#E6B98A" stroke="#B9824F" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 23 Q4 14 13 13.5 Q14 5 21 6.5 Q29 5 29.5 13.5 Q36 14 33 23Z" ' + A(f, s) + '/><circle cx="21" cy="4.5" r="2.6" fill="#E5533D"/>',
+      (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/><circle cx="20" cy="20" r="5" fill="#FFFDF8" stroke="' + s + '" stroke-width="1.2"/><path d="M9 14 l3 -2 M29 11 l3 3 M31 26 l-3 2 M8 27 l3 1 M24 8 l1 3" stroke="#FFFDF8" stroke-width="1.6" stroke-linecap="round"/>',
+      (f, s) => '<path d="M11 19 L20 38 L29 19Z" fill="#E6B98A" stroke="#B9824F" stroke-width="1.5" stroke-linejoin="round"/><circle cx="20" cy="14" r="11.5" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M7 35 Q7 8 20 8 Q33 8 33 35Z" ' + A(f, s) + '/><path d="M12 14 l2 2 M26 12 l2 2 M29 22 l2 1 M11 26 l2 1" stroke="#FFFDF8" stroke-width="1.5" stroke-linecap="round" opacity=".8"/>',
+      (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/><path d="M10 14 l2 2 M28 14 l2 2" stroke="#FFFDF8" stroke-width="1.5" stroke-linecap="round" opacity=".8"/>',
+      (f, s) => '<path d="M6 18 Q6 6 20 6 Q34 6 34 18Z" ' + A(f, s) + '/><rect x="7" y="18" width="26" height="5" rx="2" fill="#FFFDF8" stroke="' + s + '" stroke-width="1.5"/><path d="M6 23 H34 Q34 35 20 35 Q6 35 6 23Z" ' + A(f, s) + '/>'
+    ] },
+    { name: 'Night sky', noun: 'star', lid: ['#6F7FB8', '#3F4C80'], rib: '#FFE27A', face: [21, 20, 19, 21, 20, 20, 25, 20], items: [
+      (f, s) => '<polygon points="20,3 24.5,14.5 37,15 27.5,23 30.5,35 20,28 9.5,35 12.5,23 3,15 15.5,14.5" ' + A(f, s) + '/>',
+      (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/><circle cx="10" cy="27" r="2.6" fill="' + s + '" opacity=".25"/><circle cx="30" cy="12" r="2" fill="' + s + '" opacity=".25"/><circle cx="29" cy="29" r="1.6" fill="' + s + '" opacity=".25"/>',
+      (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M10 31 Q3 31 4 25 Q5 19 11 20 Q12 11 21 12 Q29 11 31 19 Q38 19 36 26 Q35 31 30 31Z" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M20 2 Q23 17 38 20 Q23 23 20 38 Q17 23 2 20 Q17 17 20 2Z" ' + A(f, s) + '/>',
+      (f, s) => '<ellipse cx="20" cy="21" rx="18" ry="5.5" fill="none" stroke="' + s + '" stroke-width="3" opacity=".55" transform="rotate(-20 20 21)"/><circle cx="20" cy="20" r="12.5" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M20 3 Q33 20 33 26 A13 13 0 0 1 7 26 Q7 20 20 3Z" ' + A(f, s) + '/>',
+      (f, s) => rot(8, (a) => '<path d="M20 2 V6.5" stroke="' + s + '" stroke-width="2.5" stroke-linecap="round" transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="12" ' + A(f, s) + '/>'
+    ] }
+  ];
+
+  function itemG(th, t, c) {
+    const col = PALETTE[c % PALETTE.length]; const y = th.face[t % 8];
+    return th.items[t % 8](col[0], col[1]) +
+      '<circle cx="13" cy="' + (y + 3) + '" r="2.2" fill="#F4A6A0" opacity=".75"/><circle cx="27" cy="' + (y + 3) + '" r="2.2" fill="#F4A6A0" opacity=".75"/>' +
+      '<circle cx="16" cy="' + y + '" r="1.7" fill="#17414F"/><circle cx="24" cy="' + y + '" r="1.7" fill="#17414F"/>' +
+      '<path d="M17.5 ' + (y + 3.2) + ' Q20 ' + (y + 5.8) + ' 22.5 ' + (y + 3.2) + '" fill="none" stroke="#17414F" stroke-width="1.4" stroke-linecap="round"/>';
+  }
+
+  const defaultJarName = (n) => 'Jar ' + (n + 1) + ' · ' + THEMES[n % THEMES.length].name;
+  const jarName = (n) => S.jarNames[n] || defaultJarName(n);
+  const jarCount = (n) => S.jar.filter((g) => g.jarNo === n).length;
+  function curJarNo() {
+    if (!S.jar.length) return 0;
+    const mx = Math.max.apply(null, S.jar.map((g) => g.jarNo));
+    return jarCount(mx) >= JAR_MAX ? mx + 1 : mx;
+  }
+
+  function jarSvg(items, th, mini) {
+    const body = 'M64 58 H196 C196 58 232 80 232 120 V270 Q232 304 198 304 H62 Q28 304 28 270 V120 C28 80 64 58 64 58Z';
+    const shells = items.map((g, i) => {
+      const row = Math.floor(i / 5); const col = i % 5;
+      const x = 40 + (col + 0.5) * 36 + (row % 2 ? 4.5 : -4.5) + g.dx; const y = 277 - row * 29.2 + g.dy;
+      const tr = 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + g.r + ') scale(0.85) translate(-20 -20)';
+      if (mini) return '<g transform="' + tr + '">' + itemG(th, g.t, g.c) + '</g>';
+      return '<g class="shell' + (g.id === U.jarSel ? ' sel' : '') + (g.id === U.jarNew ? ' new' : '') + '" role="button" tabindex="0" data-act="shellopen" data-id="' + g.id + '" aria-label="Gratitude: ' + esc(g.text) + '" transform="' + tr + '">' +
+        '<g class="drop"><circle class="hit" cx="20" cy="20" r="21" fill="transparent"/>' + itemG(th, g.t, g.c) + '</g></g>';
+    }).join('');
+    return '<svg class="jar' + (mini ? ' mini' : '') + '" viewBox="0 0 260 320" ' + (mini ? 'aria-hidden="true"' : 'role="group" aria-label="Gratitude jar, ' + th.name + ', ' + items.length + ' of ' + JAR_MAX + ' items"') + '>' +
+      '<path d="' + body + '" fill="rgba(255,253,248,.6)"/>' + shells +
+      '<path d="' + body + '" fill="none" stroke="#2F7A94" stroke-width="4" stroke-linejoin="round"/>' +
+      '<path d="M46 112 V252" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/>' +
+      '<rect x="76" y="40" width="108" height="20" rx="6" fill="#EAF6FA" stroke="#2F7A94" stroke-width="4"/>' +
+      '<rect x="66" y="50" width="128" height="9" rx="4" fill="' + th.rib + '"/>' +
+      '<rect x="70" y="10" width="120" height="32" rx="10" fill="' + th.lid[0] + '" stroke="' + th.lid[1] + '" stroke-width="3"/>' +
+      '<path d="M92 14 V38 M112 14 V38 M132 14 V38 M152 14 V38 M172 14 V38" stroke="' + th.lid[1] + '" stroke-width="2" opacity=".35"/></svg>';
+  }
+
+  function renderJar() {
+    const cur = curJarNo();
+    let view = U.jarView == null ? cur : U.jarView;
+    if (view !== cur && !jarCount(view)) view = cur;
+    const items = S.jar.filter((g) => g.jarNo === view);
+    const th = THEMES[view % THEMES.length];
+    U.viewNo = view; $('#jar-h').textContent = jarName(view);
+    const jn = $('#jar-name'); if (document.activeElement !== jn) jn.value = jarName(view);
+    $('#jar-theme').textContent = th.name + ' theme · jar ' + (view + 1);
+    $('#jar').innerHTML = jarSvg(items, th, false);
+    const n = items.length;
+    $('#jar-sum').textContent = n ? n + ' of ' + JAR_MAX + ' ' + th.noun + 's. Tap one to read its message.' : 'This jar is empty. Add the first thing you are grateful for.';
+    const sel = items.find((g) => g.id === U.jarSel);
+    $('#jar-read').textContent = sel ? '“' + sel.text + '” · ' + fmtDate(sel.date) : '';
+    $('#jar-full').innerHTML = (n >= JAR_MAX ? '<p class="jarfull">This jar is full and now lives in your collection. 🎉</p>' : '') +
+      (view !== cur ? '<button class="btn" type="button" data-act="jarview" data-n="' + cur + '">Go to the current jar (Jar ' + (cur + 1) + ')</button>' : '');
+    $('#glist').innerHTML = items.slice().reverse().map((g) =>
+      '<li class="gitem' + (g.id === U.jarSel ? ' sel' : '') + '"><svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" style="flex:none">' + itemG(th, g.t, g.c) + '</svg>' +
+      '<button class="gtxt" type="button" data-act="shellopen" data-id="' + g.id + '"><span>' + esc(g.text) + '</span><small class="muted">' + fmtDate(g.date) + '</small></button>' +
+      '<button class="del" type="button" data-act="jardel" data-id="' + g.id + '" aria-label="Delete this message">×</button></li>').join('');
+    // collection: every earlier jar
+    const past = []; for (let k = 0; k < cur; k++) if (jarCount(k)) past.push(k);
+    $('#collection').hidden = !past.length;
+    $('#jarcards').innerHTML = past.map((k) => {
+      const its = S.jar.filter((g) => g.jarNo === k); const t = THEMES[k % THEMES.length];
+      return '<button class="jarcard" type="button" data-act="jarview" data-n="' + k + '" aria-pressed="' + (k === view) + '" aria-label="Open ' + esc(jarName(k)) + ', ' + its.length + ' of ' + JAR_MAX + '">' +
+        jarSvg(its, t, true) + '<b>' + esc(jarName(k)) + '</b><small>' + its.length + ' / ' + JAR_MAX + ' · ' + fmtDate(its[its.length - 1].date) + '</small></button>';
+    }).join('');
   }
 
   // ---------- Google Calendar ----------
@@ -427,6 +681,23 @@
   }
 
   // ---------- calendar ----------
+  const chipBtn = (t) => '<div class="chip chiprow ' + CATS[t.cat].cls + (t.done ? ' dn' : '') + '"><input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? ' checked' : '') + ' aria-label="Mark done: ' + esc(t.title) + '">' +
+    '<button class="chiptitle" type="button" data-act="evedit" data-id="' + t.id + '" aria-label="Edit task: ' + esc(t.title) + '">' + esc(t.title) + '</button></div>';
+
+  // popup to add or edit a task from the calendar (like an event in Google Calendar)
+  function openEv(t, k) {
+    const f = $('#ev-form').elements; const dlg = $('#ev-dlg');
+    U.evId = t ? t.id : null;
+    $('#ev-h').textContent = t ? 'Edit task' : 'New agenda item';
+    f.title.value = t ? t.title : ''; f.date.value = t ? t.due : (k || '');
+    f.cat.value = t ? t.cat : 'work'; f.rate.value = t ? (t.rating || 3) : 3;
+    f.xp.value = t ? taskXp(t) : baseXp('work', 3);
+    f.proj.value = t ? t.proj : ''; f.done.checked = t ? !!t.done : false;
+    $('#ev-del').hidden = !t;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    f.title.focus();
+  }
+
   function renderCal() {
     $('#v-week').setAttribute('aria-pressed', U.view === 'week');
     $('#v-month').setAttribute('aria-pressed', U.view === 'month');
@@ -438,12 +709,13 @@
       $('#cal-title').textContent = 'Week of ' + MN[mon.getMonth()].slice(0, 3) + ' ' + mon.getDate() + ' – ' + MN[sun.getMonth()].slice(0, 3) + ' ' + sun.getDate();
       let h = '<div class="weekscroll"><div class="week">';
       for (let i = 0; i < 7; i++) {
-        const d = addDays(mon, i); const k = ymd(d); const cr = !!S.crossed[k];
-        h += '<div class="day' + (k === t0 ? ' today' : '') + (cr ? ' crossed' : '') + '">' +
-          '<button class="dayhead" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + DN[d.getDay()] + ' ' + d.getDate() + (H[k] ? ', holiday: ' + esc(H[k]) : '') + '"><small>' + DN[d.getDay()] + '</small><span>' + d.getDate() + '</span></button>' +
+        const d = addDays(mon, i); const k = ymd(d);
+        h += '<div class="day' + (k === t0 ? ' today' : '') + '">' +
+          '<div class="dayhead"><small>' + DN[d.getDay()] + '</small><span>' + d.getDate() + '</span></div>' +
           (H[k] ? '<div class="chip hol">' + esc(H[k]) + '</div>' : '') +
           (G.events[k] || []).map((e) => '<div class="chip ev">' + esc(e.title) + '</div>').join('') +
-          tasksOn(k).map((t) => '<div class="chip ' + CATS[t.cat].cls + (t.done ? ' dn' : '') + '">' + esc(t.title) + '</div>').join('') + '</div>';
+          tasksOn(k).map(chipBtn).join('') +
+          '<button class="addbtn" type="button" data-act="evnew" data-k="' + k + '" aria-label="Add a task on ' + DN[d.getDay()] + ' ' + d.getDate() + '">+ Add</button></div>';
       }
       $('#cal').innerHTML = h + '</div></div>';
       ensureEvents(mon, sun);
@@ -454,12 +726,15 @@
       let h = '<div class="mhead">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n) => '<div>' + n + '</div>').join('') + '</div><div class="month">';
       for (let i = 0; i < lead; i++) h += '<div></div>';
       for (let n = 1; n <= dim; n++) {
-        const k = ymd(new Date(y, m, n)); const cr = !!S.crossed[k];
-        const nt = tasksOn(k).length; const ne = (G.events[k] || []).length;
-        const info = [nt ? nt + (nt === 1 ? ' task' : ' tasks') : '', ne ? ne + (ne === 1 ? ' event' : ' events') : ''].filter(Boolean).join(' · ') || '\u00a0';
-        h += '<button class="cell' + (k === t0 ? ' today' : '') + (cr ? ' crossed' : '') + (H[k] ? ' hol' : '') + '" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + MN[m] + ' ' + n + (H[k] ? ', holiday: ' + esc(H[k]) : '') + '"><b>' + n + '</b>' +
-          (H[k] ? '<em>' + esc(H[k]) + '</em>' : '') + '<small>' + info + '</small>' +
-          (cr ? '<svg aria-hidden="true" viewBox="0 0 40 40" preserveAspectRatio="none"><path d="M4 4L36 36M36 4L4 36" stroke="#E07A5F" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' : '') + '</button>';
+        const k = ymd(new Date(y, m, n));
+        const tl = tasksOn(k); const evs = G.events[k] || [];
+        const info = [tl.length ? tl.length + (tl.length === 1 ? ' task' : ' tasks') : '', evs.length ? evs.length + (evs.length === 1 ? ' event' : ' events') : ''].filter(Boolean).join(' · ');
+        h += '<div class="cell' + (k === t0 ? ' today' : '') + (H[k] ? ' hol' : '') + '">' +
+          '<b>' + n + '</b><button class="cadd" type="button" data-act="evnew" data-k="' + k + '" aria-label="Add a task on ' + MN[m] + ' ' + n + '">+</button>' +
+          (H[k] ? '<em>' + esc(H[k]) + '</em>' : '') +
+          evs.map((e) => '<span class="chip ev">' + esc(e.title) + '</span>').join('') + tl.map(chipBtn).join('') +
+          (info ? '<small class="cnt">' + info + '</small>' : '') +
+          '</div>';
       }
       $('#cal').innerHTML = h + '</div>';
       ensureEvents(new Date(y, m, 1), new Date(y, m, dim));
@@ -473,8 +748,10 @@
   }
 
   // ---------- pomodoro ----------
-  const DUR = { focus: 1500, break: 300, long: 900 };
+  const DUR = { focus: 1500, break: 300, long: 900, custom: 1500 };
+  const isFocus = () => P.mode === 'focus' || P.mode === 'custom';
   const P = { mode: 'focus', left: 1500, running: false, endAt: 0 };
+  if (S.customMin) DUR.custom = S.customMin * 60;
 
   function beep() {
     try {
@@ -486,10 +763,12 @@
   }
 
   function renderPomo() {
-    const labels = { focus: 'Focus 25', break: 'Break 5', long: 'Long 15' };
+    const labels = { focus: 'Focus 25', break: 'Break 5', long: 'Long 15', custom: 'Custom' };
+    $('#pomo-custom').hidden = P.mode !== 'custom';
+    if (document.activeElement !== $('#pomo-min')) $('#pomo-min').value = DUR.custom / 60;
     $('#pomo-modes').innerHTML = Object.keys(labels).map((k) => '<button class="pill" type="button" data-act="pmode" data-v="' + k + '" aria-pressed="' + (P.mode === k) + '">' + labels[k] + '</button>').join('');
     $('#clock').textContent = pad(Math.floor(P.left / 60)) + ':' + pad(P.left % 60);
-    $('#modelabel').textContent = P.mode === 'focus' ? 'Time to focus' : 'Rest your eyes';
+    $('#modelabel').textContent = isFocus() ? 'Time to focus' : 'Rest your eyes';
     $('#ring').setAttribute('stroke-dashoffset', String(326.7 * (1 - P.left / DUR[P.mode])));
     $('#pomo-toggle').textContent = P.running ? 'Pause' : 'Start';
     $('#pomo-count').textContent = 'Focus rounds so far: ' + S.sessions + ' · each one earns +5 XP';
@@ -501,7 +780,7 @@
     P.left = Math.max(0, Math.ceil((P.endAt - Date.now()) / 1000));
     if (P.left === 0) {
       P.running = false; beep();
-      if (P.mode === 'focus') { S.sessions++; save(); toast('Focus round done! +5 XP'); P.mode = 'break'; renderLevel(true); }
+      if (isFocus()) { S.sessions++; save(); toast('Focus round done! +5 XP'); P.mode = 'break'; renderLevel(true); }
       else { toast('Break over. Ready for the next round?'); P.mode = 'focus'; }
       P.left = DUR[P.mode];
     }
@@ -553,7 +832,7 @@
     if (master) master.gain.setTargetAtTime(0, ac.currentTime, 0.25);
   }
   function renderMusic() {
-    $('#tracks').innerHTML = TRACKS.map((t, i) => '<button class="track" type="button" data-act="track" data-v="' + i + '" aria-pressed="' + (M.track === i) + '">' + t.name + '<small>' + t.sub + '</small></button>').join('');
+    $('#tracks').innerHTML = TRACKS.map((t, i) => '<button class="pill" type="button" data-act="track" data-v="' + i + '" aria-pressed="' + (M.track === i) + '" title="' + t.sub + '">' + t.name + '</button>').join('');
     const b = $('#music-toggle');
     b.setAttribute('aria-label', M.on ? 'Pause music' : 'Play music');
     b.innerHTML = M.on
@@ -574,7 +853,7 @@
     $('#nav-home').setAttribute('aria-current', page === 'notes' ? 'false' : 'page');
     $('#nav-notes').setAttribute('aria-current', page === 'notes' ? 'page' : 'false');
     if (page === 'project') renderProject();
-    if (page === 'notes') { if (!curNote() && S.notes.length) U.noteId = S.notes.slice().sort((a, b) => b.updated - a.updated)[0].id; renderNotes(); loadCurrent(); }
+    if (page === 'notes') { if (!curNote() && S.notes.length) U.noteId = S.notes.slice().sort((a, b) => b.updated - a.updated)[0].id; renderNotesPage(); }
     window.scrollTo(0, 0);
   }
   function loadCurrent() { const n = curNote(); if (n) loadEditor(n); }
@@ -604,9 +883,11 @@
     } else if (act === 'del') {
       S.tasks = S.tasks.filter((x) => x.id !== id); save(); refresh();
     } else if (act === 'filter') { U.filter = el.dataset.v; renderTasks();
-    } else if (act === 'cross') {
-      const k = el.dataset.k; if (S.crossed[k]) delete S.crossed[k]; else S.crossed[k] = true;
-      save(); renderCal();
+    } else if (act === 'evnew') { openEv(null, el.dataset.k);
+    } else if (act === 'evedit') { const t = S.tasks.find((x) => x.id === id); if (t) openEv(t);
+    } else if (act === 'evcancel') { $('#ev-dlg').close();
+    } else if (act === 'evdel') {
+      S.tasks = S.tasks.filter((x) => x.id !== U.evId); save(); $('#ev-dlg').close(); refresh();
     } else if (act === 'pmode') {
       P.mode = el.dataset.v; P.left = DUR[P.mode]; P.running = false; renderPomo();
     } else if (act === 'track') {
@@ -636,8 +917,24 @@
         S.tasks = S.tasks.filter((t) => t.proj !== U.proj); delete S.pdata[U.proj]; S.habits = S.habits.filter((h) => h.name !== U.proj); save(); location.hash = '#/'; refresh();
       }
     } else if (act === 'nnew') {
-      const n = { id: S.nextId++, title: '', body: '', updated: Date.now() };
-      S.notes.push(n); U.noteId = n.id; U.nsearch = ''; $('#n-search').value = ''; save(); renderNotes(); loadEditor(n); $('#n-title').focus();
+      const f = U.nf;
+      const n = newNote({ folder: f.folder && f.folder !== '__none' ? f.folder : '', cat: f.cat || 'General', proj: f.proj || '', tags: f.tag ? [f.tag] : [] });
+      U.nsearch = ''; $('#n-search').value = ''; renderNotes(); loadEditor(n); $('#n-title').focus();
+    } else if (act === 'fmt') { fmt(el.dataset.cmd);
+    } else if (act === 'ins') { openIns(el.dataset.v);
+    } else if (act === 'inscancel') { $('#ins-dlg').close();
+    } else if (act === 'nexpand') { U.nwide = !U.nwide; renderNotesPage();
+    } else if (act === 'ntab') { U.ntab = el.dataset.v; renderNotesPage();
+    } else if (act === 'gonote') { U.noteId = id; U.ntab = 'notes'; location.hash = '#/notes'; if (U.page === 'notes') renderNotesPage();
+    } else if (act === 'pnewnote') { newNote({ proj: U.proj }); U.ntab = 'notes'; U.nf = { folder: '', cat: '', tag: '', proj: '' }; location.hash = '#/notes'; if (U.page === 'notes') renderNotesPage();
+    } else if (act === 'shellopen') {
+      U.jarSel = id; U.jarNew = null; renderJar();
+      const g = document.querySelector('.shell[data-id="' + id + '"]'); if (g && g.focus && el.classList.contains('shell')) g.focus();
+    } else if (act === 'jarview') {
+      const n = Number(el.dataset.n); U.jarView = n === curJarNo() ? null : n; U.jarSel = null; renderJar();
+      const jh = $('#jar-h'); if (jh && jh.scrollIntoView) jh.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } else if (act === 'jardel') {
+      if (confirm('Remove this gratitude message?')) { S.jar = S.jar.filter((x) => x.id !== id); if (U.jarSel === id) U.jarSel = null; save(); renderJar(); }
     } else if (act === 'nopen') {
       U.noteId = id; renderNotes(); loadCurrent();
     } else if (act === 'ndel') {
@@ -659,19 +956,51 @@
       pd[b.slice(1)] = v; save();
       if (b === 'pdue') renderProject();
     }
-    else if (b === 'ntitle' || b === 'nbody') {
+    else if (b === 'ntitle' || b === 'nbody' || b === 'nfolder' || b === 'ncat' || b === 'nproj' || b === 'ntags') {
       const n = curNote(); if (!n) return;
-      n[b === 'ntitle' ? 'title' : 'body'] = v; n.updated = Date.now(); save(); noteMeta(n); renderNotes();
+      if (b === 'nbody') { syncBody(); return; }
+      if (b === 'ntitle') n.title = v; else if (b === 'nfolder') n.folder = v.trim();
+      else if (b === 'ncat') n.cat = v; else if (b === 'nproj') n.proj = v.trim(); else n.tags = parseTags(v);
+      n.updated = Date.now(); save(); noteMeta(n); renderNotes();
     }
     else if (b === 'nsearch') { U.nsearch = v; renderNotes(); }
+    else if (b === 'jarname') {
+      if (!v.trim() || v.trim() === defaultJarName(U.viewNo)) delete S.jarNames[U.viewNo]; else S.jarNames[U.viewNo] = v.trim();
+      save(); renderJar();
+    }
+  });
+
+  // rich text editor: keep the selection while using the toolbar, plain paste, Ctrl/Cmd+click opens links
+  document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.rtebar')) e.preventDefault(); });
+  document.addEventListener('selectionchange', () => { if (U.page === 'notes' && U.ntab === 'notes') updateBar(); });
+  document.addEventListener('paste', (e) => {
+    if (!e.target.closest || !e.target.closest('#n-body')) return;
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image/') === 0) { e.preventDefault(); const f = items[i].getAsFile(); if (f) readImage(f, insertImage); return; }
+    }
+    e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+  });
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('#n-body a');
+    if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) window.open(a.href, '_blank', 'noopener'); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('shell')) {
+      e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
   });
 
   // rating or category changed: suggest XP. Date/days of a tracker: save.
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset && t.dataset.xpsync) {
-      const p = t.dataset.xpsync;
-      $('#' + p + '-xp').value = baseXp($('#' + p + '-cat').value, $('#' + p + '-rate').value);
+      const fe = t.closest('form').elements;
+      fe.xp.value = baseXp(fe.cat.value, fe.rate.value);
+    } else if (t.dataset && t.dataset.bind === 'jarname') {
+      t.value = jarName(U.viewNo);
+    } else if (t.dataset && t.dataset.nf) {
+      U.nf[t.dataset.nf] = t.value; renderNotes();
     } else if (t.dataset && t.dataset.change) {
       const hb = habitByName(U.proj); if (!hb) return;
       if (t.dataset.change === 'hstart' && t.value) hb.start = t.value;
@@ -707,15 +1036,48 @@
       const title = $('#pt-title').value.trim(); if (!title) return;
       S.tasks.push({ id: S.nextId++, title, cat: $('#pt-cat').value, rating: Number($('#pt-rate').value), xp: Math.max(0, Number($('#pt-xp').value) || 0), proj: U.proj, due: $('#pt-due').value || '', done: false, doneAt: 0 });
       save(); refresh();
+    } else if (f === 'ev') {
+      const fe = e.target.elements; const title = fe.title.value.trim(); if (!title) return;
+      const data = { title, cat: fe.cat.value, rating: Number(fe.rate.value), xp: Math.max(0, Number(fe.xp.value) || 0), proj: fe.proj.value.trim(), due: fe.date.value || '' };
+      const t = U.evId ? S.tasks.find((x) => x.id === U.evId) : null;
+      if (t) {
+        const was = t.done; Object.assign(t, data); t.done = fe.done.checked; t.doneAt = t.done ? (was ? t.doneAt : Date.now()) : 0;
+        if (t.done && !was) toast('+' + taskXp(t) + ' XP · ' + t.title);
+      } else {
+        S.tasks.push(Object.assign({ id: S.nextId++, done: fe.done.checked, doneAt: fe.done.checked ? Date.now() : 0 }, data));
+      }
+      $('#ev-dlg').close(); save(); refresh(true);
+    } else if (f === 'ins') {
+      const fe = e.target.elements; const mode = e.target.dataset.mode; const dlg = $('#ins-dlg');
+      if (mode === 'link') {
+        const u = normUrl(fe.url.value); if (!u) { toast('Please enter a web address like https://example.com'); return; }
+        dlg.close(); insertLink(u, fe.text.value.trim());
+      } else if (fe.file.files && fe.file.files[0]) {
+        const file = fe.file.files[0]; dlg.close(); readImage(file, insertImage);
+      } else {
+        const raw = fe.url.value.trim();
+        if (!/^(https?:\/\/|data:image\/)/i.test(raw)) { toast('Enter a picture address starting with https://, or choose a file'); return; }
+        dlg.close(); insertImage(raw);
+      }
+    } else if (f === 'jar') {
+      const v = $('#jar-new').value.trim(); if (!v) return;
+      const no = curJarNo(); const th = THEMES[no % THEMES.length];
+      const g = { id: S.nextId++, text: v, date: todayKey(), jarNo: no, t: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 7), dx: Math.round((Math.random() - 0.5) * 6), dy: Math.round((Math.random() - 0.5) * 4), r: Math.round((Math.random() - 0.5) * 40) };
+      S.jar.push(g); U.jarNew = g.id; U.jarSel = g.id; U.jarView = no; save(); $('#jar-new').value = '';
+      renderJar();
+      toast(jarCount(no) >= JAR_MAX ? 'Jar full! It joins your collection. Your next message starts a new jar.' : 'A new ' + th.noun + ' joined your jar');
+      $('#jar-new').focus();
+      setTimeout(() => { U.jarNew = null; }, 1200);
     } else if (f === 'ptrack') {
       const d = Math.max(1, Number($('#ptr-days').value) || 30);
       const hb = addTracker(U.proj, d, Math.max(0, Number($('#ptr-xp').value)));
       hb.target = d; save(); refresh(true);
     } else if (f === 'tedit') {
       const t = S.tasks.find((x) => x.id === Number(e.target.dataset.id)); if (!t) return;
-      const title = $('#te-title').value.trim(); if (!title) return;
-      t.title = title; t.cat = $('#te-cat').value; t.rating = Number($('#te-rate').value);
-      t.xp = Math.max(0, Number($('#te-xp').value) || 0); t.due = $('#te-due').value || '';
+      const fe = e.target.elements;
+      const title = fe.title.value.trim(); if (!title) return;
+      t.title = title; t.cat = fe.cat.value; t.rating = Number(fe.rate.value);
+      t.xp = Math.max(0, Number(fe.xp.value) || 0); t.due = fe.due.value || '';
       U.editId = null; save(); refresh(true);
     }
   });
@@ -730,6 +1092,12 @@
 
   $('#pomo-toggle').addEventListener('click', () => {
     if (P.running) { P.running = false; } else { P.running = true; P.endAt = Date.now() + P.left * 1000; getAudio(); }
+    renderPomo();
+  });
+  $('#pomo-min').addEventListener('change', (e) => {
+    const m = Math.max(1, Math.min(180, Math.round(Number(e.target.value)) || 25));
+    S.customMin = m; DUR.custom = m * 60; save();
+    if (P.mode === 'custom' && !P.running) P.left = DUR.custom;
     renderPomo();
   });
   $('#pomo-reset').addEventListener('click', () => { P.running = false; P.left = DUR[P.mode]; renderPomo(); });

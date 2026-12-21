@@ -28,10 +28,14 @@ Izin yang diminta hanya `calendar.readonly`. Token tidak disimpan dan habis dala
 - Acara seharian yang berlangsung beberapa hari hanya muncul di hari pertamanya.
 - Lo-fi dibuat langsung di browser (Web Audio), bukan file lagu.
 - XP dihitung dari tugas selesai (Work 10, Personal 6, Side quest 15), +50 per project yang semua tugasnya selesai, +5 per putaran fokus, dan +3 per habit harian yang dicentang.
-- Rating dan XP per task: tiap task punya rating 1–5 bintang dan XP sendiri. Rating menyarankan XP (3 bintang = XP standar kategori, bintang lain menaik/menurunkan sebanding), tapi kamu bebas mengetik XP apa saja, dan mengubahnya nanti lewat tombol pensil di task.
+- Kesulitan dan XP per task: pilih Super easy sampai Super hard (ditampilkan sebagai 1–5 bintang di daftar). Kesulitan menyarankan XP (Normal = XP standar kategori, yang lain naik/turun sebanding), tapi kamu bebas mengetik XP apa saja, dan mengubahnya nanti lewat tombol pensil di task.
 - Daily tracker: habit bisa diberi target hari (mis. 30). Habit bertarget otomatis muncul sebagai project quest dengan kotak Day 1..30 yang bisa dicentang. Semua kotak terisi = bonus +50 XP. XP per centang bisa diatur.
 - Taman bunga: setiap level yang selesai (setiap 100 XP) menanam 1 bunga baru. Bunga tidak hilang walau XP berkurang.
 - Hari libur nasional: tanggal tetap berlaku tiap tahun. Hari libur yang bergeser (Idul Fitri, Imlek, dll.) saya isi untuk 2026 dan 2027. Tanda `~` berarti perkiraan, cek ulang dengan SKB 3 Menteri resmi. Cuti bersama belum termasuk. Kamu bisa menambah hari spesial sendiri di bawah kalender.
+- Kalender: centang task langsung di kalender, klik namanya untuk mengubah/menghapus (popup seperti Google Calendar), atau tekan `+` untuk menambah task di hari itu. Semuanya adalah task yang sama dengan daftar task.
+- Pomodoro punya mode Custom (1–180 menit) dan kartu terpisah dari Lo-fi radio: bertumpuk di kolom kanan pada layar lebar, berdampingan di bawah daftar task pada layar sempit.
+- Catatan: tiap catatan punya Folder, Category, Project, dan Tags (pisahkan dengan koma). Daftar dikelompokkan per folder dan bisa difilter berdasarkan folder, kategori, tag, atau project. Catatan yang terhubung ke project muncul di halaman project itu.
+- Gratitude jar (tab di halaman Notes): satu toples menampung 30 pesan syukur, tiap pesan menjadi satu item lucu. Toples yang penuh masuk ke Collection dan toples baru dimulai dengan tema lain (Seashells, Flower garden, Sweet shop, Night sky, lalu berulang). Klik item untuk membaca pesannya.
 - Project dan catatan punya halaman sendiri: `#/project/<nama>` dan `#/notes`.
 
 ## Penyimpanan data
@@ -43,3 +47,9 @@ Semua data (tugas, goal, habit, catatan, dll.) disimpan di `localStorage` browse
 - Batasnya sekitar 5 MB, cukup untuk ribuan catatan teks.
 - Gunakan **Download backup** di bagian bawah halaman secara berkala, dan **Restore backup** untuk memulihkan atau memindahkan data ke perangkat lain.
 - Untuk sinkron otomatis antar perangkat butuh database online (mis. Firebase atau Supabase).
+
+## Editor catatan, nama jar, urutan halaman
+- Editor catatan ada di kiri dan bisa diperbesar dengan tombol Expand (daftar catatan disembunyikan saat diperbesar). Toolbar: Bold, Italic, Underline, Strikethrough, Heading, daftar bullet/angka, kutipan, Link, Picture, dan hapus format. Tempel gambar (Ctrl/Cmd+V) juga bisa.
+- Link atau lampiran: untuk PDF/Word, unggah dulu ke Google Drive lalu tempel link berbagi lewat tombol Link. Gambar dikecilkan dan disimpan di browser (localStorage), jadi banyak gambar besar bisa memenuhi penyimpanan.
+- Nama jar bisa diganti dengan mengetik di judul jar. Nama kosong mengembalikan nama bawaan.
+- Daily tracker kini berada di atas daftar task.
