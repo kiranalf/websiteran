@@ -28,6 +28,8 @@ Izin yang diminta hanya `calendar.readonly`. Token tidak disimpan dan habis dala
 - Acara seharian yang berlangsung beberapa hari hanya muncul di hari pertamanya.
 - Lo-fi dibuat langsung di browser (Web Audio), bukan file lagu.
 - XP dihitung dari tugas selesai (Work 10, Personal 6, Side quest 15), +50 per project yang semua tugasnya selesai, +5 per putaran fokus, dan +3 per habit harian yang dicentang.
+- Rating dan XP per task: tiap task punya rating 1–5 bintang dan XP sendiri. Rating menyarankan XP (3 bintang = XP standar kategori, bintang lain menaik/menurunkan sebanding), tapi kamu bebas mengetik XP apa saja, dan mengubahnya nanti lewat tombol pensil di task.
+- Daily tracker: habit bisa diberi target hari (mis. 30). Habit bertarget otomatis muncul sebagai project quest dengan kotak Day 1..30 yang bisa dicentang. Semua kotak terisi = bonus +50 XP. XP per centang bisa diatur.
 - Taman bunga: setiap level yang selesai (setiap 100 XP) menanam 1 bunga baru. Bunga tidak hilang walau XP berkurang.
 - Hari libur nasional: tanggal tetap berlaku tiap tahun. Hari libur yang bergeser (Idul Fitri, Imlek, dll.) saya isi untuk 2026 dan 2027. Tanda `~` berarti perkiraan, cek ulang dengan SKB 3 Menteri resmi. Cuti bersama belum termasuk. Kamu bisa menambah hari spesial sendiri di bawah kalender.
 - Project dan catatan punya halaman sendiri: `#/project/<nama>` dan `#/notes`.

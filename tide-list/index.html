@@ -57,11 +57,14 @@
         <div id="groups"></div>
         <form id="add" class="addform">
           <label class="grow"><span class="sr">New task</span><input id="f-title" type="text" placeholder="Add a new task…" required maxlength="140"></label>
-          <label><span class="sr">Category</span><select id="f-cat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
+          <label><span class="sr">Category</span><select id="f-cat" data-xpsync="f"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
           <label><span class="sr">Project</span><input id="f-proj" list="projects" placeholder="Project (optional)" maxlength="40"><datalist id="projects"></datalist></label>
           <label><span class="sr">Due date</span><input id="f-due" type="date"></label>
+          <label><span class="sr">Rating</span><select id="f-rate" data-xpsync="f" aria-label="Rating"><option value="1">★ 1 · Easy</option><option value="2">★★ 2</option><option value="3" selected>★★★ 3 · Normal</option><option value="4">★★★★ 4</option><option value="5">★★★★★ 5 · Hard</option></select></label>
+          <label class="xpin"><span class="sr">XP for this task</span><input id="f-xp" type="number" min="0" max="500" aria-label="XP for this task"></label>
           <button class="btn" type="submit">Add task</button>
         </form>
+        <p class="muted small">Rating scales the suggested XP (3 stars = standard). You can type any XP you like, and edit a task later with the pencil.</p>
       </section>
 
       <aside class="side">
@@ -95,6 +98,7 @@
           <div id="quests"></div>
           <form class="addform" data-form="newproj">
             <label class="grow"><span class="sr">New project name</span><input id="np-name" type="text" placeholder="New project…" maxlength="40" required></label>
+            <label class="numin"><span class="sr">Daily tracker days (optional)</span><input id="np-days" type="number" min="0" max="365" placeholder="Days" title="Optional: add a daily tracker for this many days, e.g. 30"></label>
             <button class="btn" type="submit">Create</button>
           </form>
         </section>
@@ -117,11 +121,13 @@
 
     <section class="wrap" aria-labelledby="habit-h">
       <div class="card cal">
-        <h2 id="habit-h">Daily side quests</h2>
+        <h2 id="habit-h">Daily tracker</h2>
         <p class="muted small" id="habit-sum"></p>
         <div class="hscroll"><div class="habits" id="habits"></div></div>
         <form class="addform" data-form="habit">
-          <label class="grow"><span class="sr">New daily habit</span><input id="habit-new" type="text" placeholder="New daily habit, e.g. Drink 2 liters of water" maxlength="50" required></label>
+          <label class="grow"><span class="sr">New daily habit</span><input id="habit-new" type="text" placeholder="New daily habit, e.g. Walk 30 minutes" maxlength="50" required></label>
+          <label class="numin"><span class="sr">Target days (optional)</span><input id="habit-days" type="number" min="0" max="365" placeholder="Days" title="Target days, e.g. 30. Leave empty for a habit with no end. A target also creates a project quest."></label>
+          <label class="numin"><span class="sr">XP per check</span><input id="habit-xp" type="number" min="0" max="100" value="3" title="XP per check"></label>
           <button class="btn" type="submit">Add habit</button>
         </form>
       </div>
@@ -162,7 +168,7 @@
 
   <!-- ===== NOTES ===== -->
   <div id="page-notes" class="wrap" hidden>
-    <a class="back" href="#/">‹ Back to Home</a>
+    <a class="btn ghost back" href="#/">‹ Back to Home</a>
     <div class="notes">
       <section class="card" aria-labelledby="nl-h">
         <h2 id="nl-h">Notes</h2>

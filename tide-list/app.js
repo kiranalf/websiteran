@@ -18,6 +18,9 @@
   };
   const RANKS = ['Tadpole', 'Shell Collector', 'Tide Walker', 'Reef Ranger', 'Wave Rider', 'Deep Diver'];
   const HABIT_XP = 3;
+  const baseXp = (cat, rating) => Math.max(1, Math.round(CATS[cat].pts * Number(rating) / 3));
+  const taskXp = (t) => (t.xp != null ? t.xp : CATS[t.cat].pts);
+  const stars = (n) => '★'.repeat(n || 3);
   const projLink = (name) => '#/project/' + encodeURIComponent(name);
   const fmtDate = (k) => { const d = parse(k); return DN[d.getDay()] + ', ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear(); };
 
@@ -27,7 +30,7 @@
     tasks: [], crossed: {}, sessions: 0, nextId: 1, clientId: '',
     quote: 'Small tides move big boats.',
     goals: [],
-    habits: [{ id: 'h1', name: 'Walk 30 minutes' }, { id: 'h2', name: 'Sleep 8 hours' }, { id: 'h3', name: 'Take medicine' }],
+    habits: [{ id: 'h1', name: 'Walk 30 minutes' }, { id: 'h2', name: 'Sleep 8 hours' }, { id: 'h3', name: 'Take medicine' }], // optional: target (days), start, xp
     habitLog: {},   // 'YYYY-MM-DD' -> [habit ids]
     pdata: {},      // project name -> { desc, notes, due }
     notes: [],      // { id, title, body, updated }
@@ -38,7 +41,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
 
   // ---------- ui state (not saved) ----------
-  const U = { filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
+  const U = { editId: null, filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
   const todayKey = () => ymd(new Date());
 
   function toast(msg) {
@@ -68,6 +71,23 @@
     return Object.assign(m, HOL_MOVE, S.holidays);
   }
 
+  // ---------- trackers ----------
+  const habitByName = (n) => S.habits.find((h) => h.name === n);
+  const hxp = (h) => (h.xp != null ? h.xp : HABIT_XP);
+  const logged = (k, id) => (S.habitLog[k] || []).indexOf(id) !== -1;
+  function trackerDone(h) {
+    if (!h.target) return 0;
+    let n = 0;
+    for (let i = 0; i < h.target; i++) if (logged(ymd(addDays(parse(h.start), i)), h.id)) n++;
+    return n;
+  }
+  function addTracker(name, days, xp) {
+    let h = habitByName(name);
+    if (!h) { h = { id: 'h' + S.nextId++, name, xp }; S.habits.push(h); }
+    if (days > 0) { h.target = days; h.start = h.start || todayKey(); if (!S.pdata[name]) S.pdata[name] = {}; }
+    return h;
+  }
+
   // ---------- points ----------
   function stats() {
     const projects = {};
@@ -77,13 +97,18 @@
       p.total++; if (t.done) p.done++;
     });
     Object.keys(S.pdata).forEach((n) => { if (!projects[n]) projects[n] = { name: n, done: 0, total: 0 }; });
+    S.habits.forEach((h) => {
+      if (!h.target) return;
+      const p = projects[h.name] || (projects[h.name] = { name: h.name, done: 0, total: 0 });
+      p.total += h.target; p.done += trackerDone(h); p.tracker = true;
+    });
     const list = Object.values(projects);
     const bonus = list.filter((p) => p.total > 0 && p.done === p.total).length * 50;
-    const ids = new Set(S.habits.map((h) => h.id));
-    let habitCount = 0;
-    Object.keys(S.habitLog).forEach((k) => { habitCount += S.habitLog[k].filter((id) => ids.has(id)).length; });
-    let xp = bonus + S.sessions * 5 + habitCount * HABIT_XP;
-    S.tasks.forEach((t) => { if (t.done) xp += CATS[t.cat].pts; });
+    const byId = {}; S.habits.forEach((h) => { byId[h.id] = h; });
+    let habitXp = 0;
+    Object.keys(S.habitLog).forEach((k) => { S.habitLog[k].forEach((id) => { if (byId[id]) habitXp += hxp(byId[id]); }); });
+    let xp = bonus + S.sessions * 5 + habitXp;
+    S.tasks.forEach((t) => { if (t.done) xp += taskXp(t); });
     return { xp, projects: list };
   }
 
@@ -174,7 +199,7 @@
     const tk = ymd(t0);
     const doneToday = (S.habitLog[tk] || []).filter((id) => S.habits.some((h) => h.id === id)).length;
     $('#habit-sum').textContent = S.habits.length
-      ? 'Today: ' + doneToday + ' of ' + S.habits.length + ' done. Each check earns +' + HABIT_XP + ' XP. Tap a past day to fill it in.'
+      ? 'Today: ' + doneToday + ' of ' + S.habits.length + ' done. Tap a circle to check it, past days too. Give a habit a target (like 30 days) to turn it into a project quest.'
       : 'Add a daily habit to start tracking.';
     const has = (k, id) => (S.habitLog[k] || []).indexOf(id) !== -1;
     const streak = (id) => {
@@ -185,7 +210,7 @@
     };
     let h = '<div class="hrow hhead"><span></span>' + days.map((d) => '<span' + (ymd(d) === tk ? ' class="tdy"' : '') + '>' + DN[d.getDay()] + '<b>' + d.getDate() + '</b></span>').join('') + '<span>Streak</span><span></span></div>';
     S.habits.forEach((hb) => {
-      h += '<div class="hrow"><span class="hname">' + esc(hb.name) + '</span>' + days.map((d) => {
+      h += '<div class="hrow"><span class="hname">' + (hb.target ? '<a href="' + projLink(hb.name) + '">' + esc(hb.name) + '</a><small>' + trackerDone(hb) + ' / ' + hb.target + ' days · +' + hxp(hb) + ' XP</small>' : esc(hb.name) + '<small>+' + hxp(hb) + ' XP each</small>') + '</span>' + days.map((d) => {
         const k = ymd(d); const on = has(k, hb.id);
         return '<button class="dot" type="button" data-act="habit" data-id="' + hb.id + '" data-k="' + k + '" aria-pressed="' + on + '" aria-label="' + esc(hb.name) + ', ' + DN[d.getDay()] + ' ' + d.getDate() + '"><i>' + (on ? '✓' : '') + '</i></button>';
       }).join('') + '<span class="streak">' + streak(hb.id) + ' day' + (streak(hb.id) === 1 ? '' : 's') + '</span>' +
@@ -213,12 +238,26 @@
     const d = parse(due); return DN[d.getDay()] + ', ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
   }
 
+  function editRow(t) {
+    const opts = (cur) => ['work', 'personal', 'side'].map((k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + CATS[k].label + '</option>').join('');
+    const ro = [1, 2, 3, 4, 5].map((i) => '<option value="' + i + '"' + (i === (t.rating || 3) ? ' selected' : '') + '>' + stars(i) + ' ' + i + '</option>').join('');
+    return '<li class="task editing"><form class="tedit" data-form="tedit" data-id="' + t.id + '">' +
+      '<label class="grow"><span class="sr">Title</span><input id="te-title" type="text" value="' + esc(t.title) + '" maxlength="140" required></label>' +
+      '<label><span class="sr">Category</span><select id="te-cat" data-xpsync="te">' + opts(t.cat) + '</select></label>' +
+      '<label><span class="sr">Rating</span><select id="te-rate" data-xpsync="te">' + ro + '</select></label>' +
+      '<label class="xpin"><span class="sr">XP</span><input id="te-xp" type="number" min="0" max="500" value="' + taskXp(t) + '" aria-label="XP"></label>' +
+      '<label><span class="sr">Due date</span><input id="te-due" type="date" value="' + esc(t.due || '') + '"></label>' +
+      '<button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-act="tcancel">Cancel</button></form></li>';
+  }
+
   function taskRow(t) {
+    if (U.editId === t.id) return editRow(t);
     const c = CATS[t.cat];
     return '<li class="task' + (t.done ? ' done' : '') + '">' +
       '<input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? ' checked' : '') + ' aria-label="Mark done: ' + esc(t.title) + '">' +
       '<span class="t-main"><span class="t-title">' + esc(t.title) + '</span><span class="t-meta">' + (t.proj ? '<a href="' + projLink(t.proj) + '">' + esc(t.proj) + '</a> · ' : '') + dueLabel(t.due) + '</span></span>' +
-      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="xp">+' + c.pts + ' XP</span>' +
+      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="stars" role="img" aria-label="Rating ' + (t.rating || 3) + ' of 5" title="Rating ' + (t.rating || 3) + ' of 5">' + stars(t.rating) + '</span><span class="xp">+' + taskXp(t) + ' XP</span>' +
+      '<button class="edit" type="button" data-act="tedit" data-id="' + t.id + '" aria-label="Edit ' + esc(t.title) + '">✎</button>' +
       '<button class="del" type="button" data-act="del" data-id="' + t.id + '" aria-label="Delete ' + esc(t.title) + '">×</button></li>';
   }
 
@@ -253,15 +292,36 @@
     const ts = S.tasks.filter((t) => t.proj === name).sort((a, b) => (a.done - b.done) || (a.due || '9999').localeCompare(b.due || '9999'));
     const done = ts.filter((t) => t.done).length;
     const full = ts.length > 0 && done === ts.length;
+    const hb = habitByName(name);
+    let ptotal = ts.length, pdone = done;
+    if (hb && hb.target) { ptotal += hb.target; pdone += trackerDone(hb); }
+    const pfull = ptotal > 0 && pdone === ptotal;
+    let track = '';
+    if (hb && hb.target) {
+      const tk = todayKey(); let cells = '';
+      for (let i = 0; i < hb.target; i++) {
+        const d = addDays(parse(hb.start), i); const k = ymd(d); const on = logged(k, hb.id);
+        cells += '<button class="tday" type="button" data-act="habit" data-id="' + hb.id + '" data-k="' + k + '" aria-pressed="' + on + '"' + (k > tk ? ' disabled' : '') + ' aria-label="Day ' + (i + 1) + ', ' + DN[d.getDay()] + ' ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + '"><small>Day</small><b>' + (i + 1) + '</b></button>';
+      }
+      track = '<div class="trackbox"><h3 class="gh">Daily tracker · ' + trackerDone(hb) + ' of ' + hb.target + ' days · +' + hxp(hb) + ' XP per day</h3><div class="tgrid">' + cells + '</div>' +
+        '<div class="row wrapc"><label class="small muted">Start date<input type="date" data-change="hstart" value="' + esc(hb.start) + '"></label>' +
+        '<label class="small muted">Days<input type="number" min="1" max="365" data-change="hdays" value="' + hb.target + '"></label>' +
+        '<button class="btn ghost" type="button" data-act="trackdel">Remove tracker</button></div></div>';
+    } else {
+      track = '<form class="trackbox" data-form="ptrack"><h3 class="gh">Daily tracker</h3><p class="small muted">Turn this project into a daily challenge, like a 30-day walking streak. A box appears for each day.</p>' +
+        '<div class="row wrapc"><label class="numin"><span class="sr">Days</span><input id="ptr-days" type="number" min="1" max="365" value="30" aria-label="Days"></label>' +
+        '<label class="numin"><span class="sr">XP per day</span><input id="ptr-xp" type="number" min="0" max="100" value="3" aria-label="XP per day"></label>' +
+        '<button class="btn" type="submit">Start tracker</button></div></form>';
+    }
     const left = pd.due ? diffDays(pd.due, todayKey()) : null;
     const dueNote = left === null ? '' : left < 0 ? 'Past deadline by ' + (-left) + ' day' + (left === -1 ? '' : 's') : left === 0 ? 'Due today' : left + ' day' + (left === 1 ? '' : 's') + ' left';
     $('#page-project').innerHTML =
-      '<a class="back" href="#/">‹ Back to Home</a>' +
+      '<a class="btn ghost back" href="#/">‹ Back to Home</a>' +
       '<div class="card proj">' +
         '<p class="gh">Project quest</p>' +
         '<h2 class="ptitle">' + esc(name) + '</h2>' +
-        '<div class="bar"><div style="width:' + (ts.length ? Math.round(done / ts.length * 100) : 0) + '%;background:' + (full ? '#E07A5F' : '#2F7A94') + '"></div></div>' +
-        '<p class="small muted">' + (ts.length ? done + ' of ' + ts.length + ' tasks done' + (full ? ' · quest complete, +50 XP earned' : ' · finish all of them for +50 XP') : 'No tasks yet. Add the first step below.') + '</p>' +
+        '<div class="bar"><div style="width:' + (ptotal ? Math.round(pdone / ptotal * 100) : 0) + '%;background:' + (pfull ? '#E07A5F' : '#2F7A94') + '"></div></div>' +
+        '<p class="small muted">' + (ptotal ? pdone + ' of ' + ptotal + ' steps done' + (hb && hb.target ? ' (tasks + tracker days)' : '') + (pfull ? ' · quest complete, +50 XP earned' : ' · finish all of them for +50 XP') : 'No steps yet. Add a task or start a tracker.') + '</p>' + track +
         '<div class="pgrid">' +
           '<div>' +
             '<label class="small muted">Deadline<input type="date" data-bind="pdue" value="' + esc(pd.due || '') + '"></label>' +
@@ -274,8 +334,10 @@
             (ts.length ? '<ul class="list" style="list-style:none;margin:0 0 14px;padding:0">' + ts.map(taskRow).join('') + '</ul>' : '') +
             '<form class="addform" data-form="ptask">' +
               '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
-              '<label><span class="sr">Category</span><select id="pt-cat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
+              '<label><span class="sr">Category</span><select id="pt-cat" data-xpsync="pt"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
               '<label><span class="sr">Due date</span><input id="pt-due" type="date"></label>' +
+              '<label><span class="sr">Rating</span><select id="pt-rate" data-xpsync="pt">' + [1, 2, 3, 4, 5].map((i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + stars(i) + ' ' + i + '</option>').join('') + '</select></label>' +
+              '<label class="xpin"><span class="sr">XP</span><input id="pt-xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
               '<button class="btn" type="submit">Add task</button>' +
             '</form>' +
           '</div>' +
@@ -530,8 +592,15 @@
     if (act === 'toggle') {
       const t = S.tasks.find((x) => x.id === id); if (!t) return;
       t.done = el.checked; t.doneAt = t.done ? Date.now() : 0; save();
-      if (t.done) toast('+' + CATS[t.cat].pts + ' XP · ' + t.title);
+      if (t.done) toast('+' + taskXp(t) + ' XP · ' + t.title);
       refresh(true);
+    } else if (act === 'tedit') { U.editId = id; refresh();
+    } else if (act === 'tcancel') { U.editId = null; refresh();
+    } else if (act === 'trackdel') {
+      const hb = habitByName(U.proj);
+      if (hb && confirm('Remove the daily tracker from "' + U.proj + '"? Its checked days stop counting for XP.')) {
+        S.habits = S.habits.filter((x) => x.id !== hb.id); save(); refresh();
+      }
     } else if (act === 'del') {
       S.tasks = S.tasks.filter((x) => x.id !== id); save(); refresh();
     } else if (act === 'filter') { U.filter = el.dataset.v; renderTasks();
@@ -549,21 +618,22 @@
       S.goals = S.goals.filter((x) => x.id !== id); save(); renderGoals();
     } else if (act === 'habit') {
       const k = el.dataset.k; const hid = el.dataset.id; const arr = S.habitLog[k] || [];
+      const hb = S.habits.find((h) => h.id === hid); if (!hb) return;
       const i = arr.indexOf(hid);
-      if (i === -1) { arr.push(hid); S.habitLog[k] = arr; toast('+' + HABIT_XP + ' XP · ' + S.habits.find((h) => h.id === hid).name); }
+      if (i === -1) { arr.push(hid); S.habitLog[k] = arr; toast('+' + hxp(hb) + ' XP · ' + hb.name); }
       else { arr.splice(i, 1); if (!arr.length) delete S.habitLog[k]; else S.habitLog[k] = arr; }
-      save(); renderHabits(); renderLevel(true);
+      save(); refresh(true);
     } else if (act === 'habitdel') {
       const h = S.habits.find((x) => x.id === el.dataset.id);
       if (h && confirm('Delete the habit "' + h.name + '"? Its history will no longer count for XP.')) {
-        S.habits = S.habits.filter((x) => x.id !== h.id); save(); renderHabits(); renderLevel();
+        S.habits = S.habits.filter((x) => x.id !== h.id); save(); refresh();
       }
     } else if (act === 'holdel') {
       delete S.holidays[el.dataset.k]; save(); renderCal();
     } else if (act === 'pdel') {
       const n = S.tasks.filter((t) => t.proj === U.proj).length;
-      if (confirm('Delete project "' + U.proj + '" and its ' + n + ' task' + (n === 1 ? '' : 's') + '? This cannot be undone.')) {
-        S.tasks = S.tasks.filter((t) => t.proj !== U.proj); delete S.pdata[U.proj]; save(); location.hash = '#/'; refresh();
+      if (confirm('Delete project "' + U.proj + '", its ' + n + ' task' + (n === 1 ? '' : 's') + ' and any daily tracker with the same name? This cannot be undone.')) {
+        S.tasks = S.tasks.filter((t) => t.proj !== U.proj); delete S.pdata[U.proj]; S.habits = S.habits.filter((h) => h.name !== U.proj); save(); location.hash = '#/'; refresh();
       }
     } else if (act === 'nnew') {
       const n = { id: S.nextId++, title: '', body: '', updated: Date.now() };
@@ -596,6 +666,20 @@
     else if (b === 'nsearch') { U.nsearch = v; renderNotes(); }
   });
 
+  // rating or category changed: suggest XP. Date/days of a tracker: save.
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset && t.dataset.xpsync) {
+      const p = t.dataset.xpsync;
+      $('#' + p + '-xp').value = baseXp($('#' + p + '-cat').value, $('#' + p + '-rate').value);
+    } else if (t.dataset && t.dataset.change) {
+      const hb = habitByName(U.proj); if (!hb) return;
+      if (t.dataset.change === 'hstart' && t.value) hb.start = t.value;
+      if (t.dataset.change === 'hdays') hb.target = Math.max(1, Math.min(365, Number(t.value) || hb.target));
+      save(); refresh(true);
+    }
+  });
+
   document.addEventListener('submit', (e) => {
     const f = e.target.dataset && e.target.dataset.form; if (!f) return;
     e.preventDefault();
@@ -604,26 +688,43 @@
       S.goals.push({ id: S.nextId++, text: v, done: false }); save(); $('#goal-new').value = ''; renderGoals(); $('#goal-new').focus();
     } else if (f === 'habit') {
       const v = $('#habit-new').value.trim(); if (!v) return;
-      S.habits.push({ id: 'h' + S.nextId++, name: v }); save(); $('#habit-new').value = ''; renderHabits(); $('#habit-new').focus();
+      const days = Number($('#habit-days').value) || 0; const xp = $('#habit-xp').value === '' ? HABIT_XP : Math.max(0, Number($('#habit-xp').value));
+      if (habitByName(v)) { toast('You already have a habit with that name'); return; }
+      addTracker(v, days, xp); save(); $('#habit-new').value = ''; $('#habit-days').value = '';
+      refresh(); $('#habit-new').focus();
+      if (days) toast('Tracker started. It also appears in Project quests');
     } else if (f === 'holiday') {
       const k = $('#hol-date').value; const v = $('#hol-name').value.trim(); if (!k || !v) return;
       S.holidays[k] = v; save(); $('#hol-name').value = ''; renderCal(); toast('Added ' + v);
     } else if (f === 'newproj') {
       const v = $('#np-name').value.trim(); if (!v) return;
       if (!S.pdata[v]) S.pdata[v] = {};
+      const nd = Number($('#np-days').value) || 0;
+      if (nd > 0) addTracker(v, nd, HABIT_XP);
+      $('#np-days').value = '';
       save(); $('#np-name').value = ''; location.hash = projLink(v);
     } else if (f === 'ptask') {
       const title = $('#pt-title').value.trim(); if (!title) return;
-      S.tasks.push({ id: S.nextId++, title, cat: $('#pt-cat').value, proj: U.proj, due: $('#pt-due').value || '', done: false, doneAt: 0 });
+      S.tasks.push({ id: S.nextId++, title, cat: $('#pt-cat').value, rating: Number($('#pt-rate').value), xp: Math.max(0, Number($('#pt-xp').value) || 0), proj: U.proj, due: $('#pt-due').value || '', done: false, doneAt: 0 });
       save(); refresh();
+    } else if (f === 'ptrack') {
+      const d = Math.max(1, Number($('#ptr-days').value) || 30);
+      const hb = addTracker(U.proj, d, Math.max(0, Number($('#ptr-xp').value)));
+      hb.target = d; save(); refresh(true);
+    } else if (f === 'tedit') {
+      const t = S.tasks.find((x) => x.id === Number(e.target.dataset.id)); if (!t) return;
+      const title = $('#te-title').value.trim(); if (!title) return;
+      t.title = title; t.cat = $('#te-cat').value; t.rating = Number($('#te-rate').value);
+      t.xp = Math.max(0, Number($('#te-xp').value) || 0); t.due = $('#te-due').value || '';
+      U.editId = null; save(); refresh(true);
     }
   });
 
   $('#add').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('#f-title').value.trim(); if (!title) return;
-    S.tasks.push({ id: S.nextId++, title, cat: $('#f-cat').value, proj: $('#f-proj').value.trim(), due: $('#f-due').value || '', done: false, doneAt: 0 });
-    save(); $('#f-title').value = ''; $('#f-title').focus();
+    S.tasks.push({ id: S.nextId++, title, cat: $('#f-cat').value, rating: Number($('#f-rate').value), xp: Math.max(0, Number($('#f-xp').value) || 0), proj: $('#f-proj').value.trim(), due: $('#f-due').value || '', done: false, doneAt: 0 });
+    save(); $('#f-title').value = ''; $('#f-title').focus(); $('#f-xp').value = baseXp($('#f-cat').value, $('#f-rate').value);
     refresh();
   });
 
@@ -677,6 +778,7 @@
 
   // ---------- init ----------
   $('#f-due').value = todayKey();
+  $('#f-xp').value = baseXp($('#f-cat').value, $('#f-rate').value);
   $('#quote').value = S.quote;
   renderGoals(); renderLevel(false); renderTasks(); renderQuests(); renderHabits(); renderPomo(); renderMusic(); renderGcal(); renderCal();
   window.addEventListener('hashchange', route);
