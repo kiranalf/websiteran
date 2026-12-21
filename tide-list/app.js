@@ -42,6 +42,7 @@
     holidays: {},   // your own special days: 'YYYY-MM-DD' -> name
     flowers: 0,
     jarNames: {},   // jar number -> your own name
+    jarThemes: {},  // jar number -> theme number you picked
     jar: []         // { id, text, date, t (shell type), c (colour), dx, dy, r }
   };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* ignore */ }
@@ -145,15 +146,33 @@
     return { xp, projects: list };
   }
 
+  // ---------- ship: grows with your rank ----------
+  function shipSvg(t) {
+    const o = ' stroke="#2F5D6B" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"';
+    const sail = (d) => '<path d="' + d + '" fill="#FFFDF8"' + o + '/>';
+    const mast = (x, y) => '<path d="M' + x + ' 38 V' + y + '" fill="none"' + o + '/>';
+    const flag = (x, y, c) => '<path d="M' + x + ' ' + y + ' l9 3 -9 3z" fill="' + (c || '#E07A5F') + '"' + o.replace('stroke-width="2"', 'stroke-width="1.5"') + '/>';
+    let b = '';
+    if (t === 0) b = '<path d="M16 36 H64 L54 47 H26z" fill="#FFFDF8"' + o + '/><path d="M40 36 V20 L56 36" fill="#F7B6A4"' + o + '/>';
+    else if (t === 1) b = '<path d="M8 36 Q40 52 72 36 Q40 43 8 36z" fill="#E07A5F"' + o + '/><path d="M44 28 L58 45" fill="none"' + o + '/><circle cx="34" cy="30" r="5" fill="#FFE7C2"' + o + '/>';
+    else if (t === 2) b = '<path d="M12 36 H68 L60 48 H20z" fill="#D9B48A"' + o + '/>' + mast(40, 14) + flag(40, 14) + '<path d="M18 40 L8 50" fill="none"' + o + '/>';
+    else if (t === 3) b = '<path d="M12 38 H68 L60 49 H20z" fill="#D9B48A"' + o + '/>' + mast(40, 8) + sail('M43 11 L62 36 H43z') + sail('M37 15 L22 36 H37z') + flag(40, 5, '#E07A5F');
+    else if (t === 4) b = '<path d="M10 38 H70 L62 49 H18z" fill="#C98F5B"' + o + '/>' + mast(29, 10) + mast(52, 6) + sail('M32 13 L45 36 H32z') + sail('M26 18 L14 36 H26z') + sail('M55 9 L67 36 H55z') + sail('M49 13 L36 36 H49z') + flag(52, 3, '#2F7A94');
+    else b = '<path d="M8 38 H72 L64 50 H16z" fill="#C98F5B"' + o + '/><path d="M10 42 H70" fill="none" stroke="#F4C95D" stroke-width="2.5"/>' + mast(24, 12) + mast(40, 6) + mast(56, 12) + sail('M27 15 L37 36 H27z') + sail('M21 19 L12 36 H21z') + sail('M43 9 L55 36 H43z') + sail('M37 13 L27 36 H37z') + sail('M59 15 L68 36 H59z') + flag(40, 2, '#F4C95D') + '<path d="M70 12 l1.5 3.5 3.5.5 -2.6 2.4.7 3.6 -3.1-1.9 -3.1 1.9.7-3.6 -2.6-2.4 3.5-.5z" fill="#F4C95D" stroke="none"/>';
+    return '<svg class="ship" viewBox="0 0 80 62" aria-hidden="true">' + b + '<path d="M0 52 Q10 46 20 52 T40 52 T60 52 T80 52 V62 H0z" fill="#9CCDDD" opacity=".9"/><path d="M0 57 Q10 52 20 57 T40 57 T60 57 T80 57 V62 H0z" fill="#6FB2C9" opacity=".9"/></svg>';
+  }
+  const rankOf = (level) => Math.min(level - 1, RANKS.length - 1);
+
   function renderLevel(announce) {
     const { xp } = stats();
     const level = Math.floor(xp / 100) + 1;
     const into = xp % 100;
     const done = S.tasks.filter((t) => t.done).length;
-    $('#level').innerHTML =
-      '<div class="lvl-top"><b>Lv ' + level + ' · ' + RANKS[Math.min(level - 1, RANKS.length - 1)] + '</b><span>' + xp + ' XP</span></div>' +
+    $('#level').innerHTML = '<a class="lvlink" href="#/profile" aria-label="Open your profile">' + shipSvg(rankOf(level)) + '<div class="lvtxt">' +
+      '<div class="lvl-top"><b>Lv ' + level + ' · ' + RANKS[rankOf(level)] + '</b><span>' + xp + ' XP</span></div>' +
       '<div class="bar"><div style="width:' + into + '%"></div></div>' +
-      '<span class="small muted">' + (100 - into) + ' XP to next level · ' + done + ' of ' + S.tasks.length + ' tasks done</span>';
+      '<span class="small muted">' + (100 - into) + ' XP to next level · ' + done + ' of ' + S.tasks.length + ' tasks done</span></div></a>';
+    if (U.page === 'profile') renderProfile();
     // a finished level earns one flower, and flowers are never taken away
     const earned = Math.floor(xp / 100);
     if (earned > S.flowers) {
@@ -227,6 +246,25 @@
   $('#site-link').addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); startSiteEdit(); } });
   siteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); endSiteEdit(true); } else if (e.key === 'Escape') endSiteEdit(false); });
   siteInput.addEventListener('blur', () => endSiteEdit(true));
+
+  // ---------- profile ----------
+  function renderProfile() {
+    const { xp, projects } = stats(); const level = Math.floor(xp / 100) + 1; const into = xp % 100; const rk = rankOf(level);
+    const byId = {}; S.habits.forEach((h) => { byId[h.id] = h; });
+    let tdays = 0; Object.keys(S.habitLog).forEach((k) => { S.habitLog[k].forEach((id) => { if (byId[id]) tdays++; }); });
+    const taskXpSum = S.tasks.filter((t) => t.done).reduce((n, t) => n + taskXp(t), 0);
+    const trophies = projects.filter((p) => p.complete).length;
+    const booksDone = S.books.filter((b) => b.status === 'done').length;
+    const doneTasks = S.tasks.filter((t) => t.done).length;
+    const nextRankLevel = rk < RANKS.length - 1 ? rk + 2 : null;
+    const stat = (n, l) => '<div class="pstat"><b>' + n + '</b><small>' + l + '</small></div>';
+    $('#page-profile').innerHTML = '<div class="card profile"><div class="pf-top">' + shipSvg(rk) +
+      '<div class="pf-main"><p class="gh">Profile</p><h2>' + esc(siteName()) + '</h2><p class="pf-rank">Lv ' + level + ' · ' + RANKS[rk] + '</p>' +
+      '<div class="bar"><div style="width:' + into + '%"></div></div><p class="small muted">' + xp + ' XP in total · ' + (100 - into) + ' XP to Lv ' + (level + 1) + (nextRankLevel ? ' · ' + RANKS[rk + 1] + ' rank at Lv ' + nextRankLevel : ' · top rank reached') + '</p></div></div>' +
+      '<h3 class="gh">Right Now</h3><div class="pstats">' + stat(doneTasks + ' / ' + S.tasks.length, 'Tasks done') + stat(trophies, 'Projects completed') + stat(booksDone, 'Books finished') + stat(S.sessions, 'Focus rounds') + stat(tdays, 'Tracker days ticked') + stat(S.goals.filter((g) => g.done).length + ' / ' + S.goals.length, 'Goals reached') + stat(S.jar.length, 'Gratitude messages') + stat(S.flowers, 'Flowers grown') + '</div>' +
+      '<h3 class="gh">Where Your XP Came From</h3><ul class="pxp"><li><span>Tasks</span><b>' + taskXpSum + '</b></li><li><span>Project trophies</span><b>' + trophies * 50 + '</b></li><li><span>Focus rounds</span><b>' + S.sessions * 5 + '</b></li><li><span>Books</span><b>' + booksDone * BOOK_XP + '</b></li><li><span>Daily trackers</span><b>' + Math.max(0, xp - taskXpSum - trophies * 50 - S.sessions * 5 - booksDone * BOOK_XP) + '</b></li></ul>' +
+      '<h3 class="gh">Your Ship Through the Ranks</h3><div class="pladder">' + RANKS.map((n, i) => '<div class="prank' + (i === rk ? ' now' : '') + (i > rk ? ' locked' : '') + '">' + shipSvg(i) + '<b>' + n + '</b><small>' + (i === 0 ? 'Lv 1' : 'Lv ' + (i + 1) + (i === RANKS.length - 1 ? '+' : '')) + '</small></div>').join('') + '</div></div>';
+  }
 
   // ---------- goals + quote ----------
   const GOAL_HOME = 4;
@@ -419,7 +457,7 @@
       '<label><span class="fl">Title</span><input name="btitle" type="text" maxlength="120" required placeholder="Book title"></label>' +
       '<label><span class="fl">Author</span><input name="bauthor" type="text" maxlength="80" placeholder="Author"></label>' +
       '<label><span class="fl">Genre</span><input name="bgenre" type="text" maxlength="40" placeholder="e.g. Fantasy, Self-help"></label>' +
-      '<div class="row wrapc"><label class="numin"><span class="fl">Pages</span><input name="bpages" type="number" min="0" max="5000" placeholder="e.g. 320"></label>' +
+      '<div class="row pagesrow"><label class="numin"><span class="fl">Pages</span><input name="bpages" type="number" min="0" max="5000" placeholder="e.g. 320"></label>' +
       '<label class="grow"><span class="fl">Status</span><select name="bstatus">' + Object.keys(BSTAT).map((k) => '<option value="' + k + '"' + (k === 'want' ? ' selected' : '') + '>' + (k === 'reading' ? 'Reading Now' : BSTAT[k]) + '</option>').join('') + '</select></label></div>' +
       '<button class="btn" type="submit">Put on the Shelf</button></form></div></div>' +
       '<div class="booksbottom"><div class="card booklists"><h2>My Books</h2><div class="bgroups">' + ['reading', 'want', 'paused', 'done'].map(grp).join('') + '</div></div>' +
@@ -786,7 +824,7 @@
       (f, s) => '<path d="M5 24 Q5 6 22 6 Q35 8 35 24 Q35 34 20 36 Q8 34 5 24Z" ' + A(f, s) + '/><path d="M12 10 Q8 22 14 34 M20 7 Q16 22 22 36 M28 8 Q26 22 30 33" fill="none" stroke="' + s + '" stroke-width="1" opacity=".3"/>',
       (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/>' + rot(5, (r) => '<path d="M20 6 Q23 13 20 18 Q17 13 20 6Z" fill="' + s + '" opacity=".25" transform="rotate(' + r + ' 20 20)"/>')
     ] },
-    { name: 'Flower garden', noun: 'flower', lid: ['#9CCB8F', '#4E7F45'], rib: '#F7A8C0', face: [20, 24, 20, 20, 20, 20, 13, 21], items: [
+    { name: 'Flowers', noun: 'flower', lid: ['#9CCB8F', '#4E7F45'], rib: '#F7A8C0', face: [20, 24, 20, 20, 20, 20, 13, 21], items: [
       (f, s) => rot(8, (a) => '<ellipse cx="20" cy="9" rx="4.5" ry="8" ' + A(f, s) + ' transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="10" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/>',
       (f, s) => '<path d="M20 32 V39" stroke="#4E9A63" stroke-width="2.5" stroke-linecap="round"/><path d="M9 13 Q8 29 20 33 Q32 29 31 13 L25.5 19 L20 10 L14.5 19Z" ' + A(f, s) + '/>',
       (f, s) => rot(12, (a) => '<ellipse cx="20" cy="7.5" rx="3" ry="6.5" ' + A(f, s) + ' transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="11" fill="#D9A06A" stroke="' + s + '" stroke-width="1.2"/>',
@@ -796,7 +834,7 @@
       (f, s) => '<path d="M20 20 V28" stroke="#4E9A63" stroke-width="2.5"/>' + rot(6, (a) => '<circle cx="20" cy="6.5" r="4" ' + A(f, s) + ' transform="rotate(' + a + ' 20 14)"/>') + '<circle cx="20" cy="14" r="6.5" fill="#FFE9A8" stroke="' + s + '" stroke-width="1.2"/><path d="M12 28 H28 L25 38 H15Z" fill="#D9A06A" stroke="#B9824F" stroke-width="1.5" stroke-linejoin="round"/>',
       (f, s) => [0, 90, 180, 270].map((a) => '<path d="M0 0 C-8 -9 -10 -15 -5 -16 C-2 -16.5 0 -14 0 -11.5 C0 -14 2 -16.5 5 -16 C10 -15 8 -9 0 0Z" ' + A(f, s) + ' transform="translate(20 21) rotate(' + a + ')"/>').join('')
     ] },
-    { name: 'Sweet shop', noun: 'sweet', lid: ['#F7A8C0', '#B8527A'], rib: '#FFE27A', face: [20, 15, 15, 26, 13, 24, 19, 12], items: [
+    { name: 'Candys', noun: 'candy', lid: ['#F7A8C0', '#B8527A'], rib: '#FFE27A', face: [20, 15, 15, 26, 13, 24, 19, 12], items: [
       (f, s) => '<path d="M10 20 L1.5 11 V29Z M30 20 L38.5 11 V29Z" fill="' + s + '" opacity=".55"/><ellipse cx="20" cy="20" rx="12" ry="10" ' + A(f, s) + '/>',
       (f, s) => '<path d="M20 28 V39" stroke="#C9A27A" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="15.5" r="13" ' + A(f, s) + '/><path d="M20 15.5 m0 0 a3 3 0 1 1 3 3 a6 6 0 1 1 -9 -5" fill="none" stroke="' + s + '" stroke-width="1.3" opacity=".35" stroke-linecap="round"/>',
       (f, s) => '<path d="M9 22 H31 L28 37 H12Z" fill="#E6B98A" stroke="#B9824F" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 23 Q4 14 13 13.5 Q14 5 21 6.5 Q29 5 29.5 13.5 Q36 14 33 23Z" ' + A(f, s) + '/><circle cx="21" cy="4.5" r="2.6" fill="#E5533D"/>',
@@ -806,7 +844,7 @@
       (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/><path d="M10 14 l2 2 M28 14 l2 2" stroke="#FFFDF8" stroke-width="1.5" stroke-linecap="round" opacity=".8"/>',
       (f, s) => '<path d="M6 18 Q6 6 20 6 Q34 6 34 18Z" ' + A(f, s) + '/><rect x="7" y="18" width="26" height="5" rx="2" fill="#FFFDF8" stroke="' + s + '" stroke-width="1.5"/><path d="M6 23 H34 Q34 35 20 35 Q6 35 6 23Z" ' + A(f, s) + '/>'
     ] },
-    { name: 'Night sky', noun: 'star', lid: ['#6F7FB8', '#3F4C80'], rib: '#FFE27A', face: [21, 20, 19, 21, 20, 20, 25, 20], items: [
+    { name: 'Stars', noun: 'star', lid: ['#6F7FB8', '#3F4C80'], rib: '#FFE27A', face: [21, 20, 19, 21, 20, 20, 25, 20], items: [
       (f, s) => '<polygon points="20,3 24.5,14.5 37,15 27.5,23 30.5,35 20,28 9.5,35 12.5,23 3,15 15.5,14.5" ' + A(f, s) + '/>',
       (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/><circle cx="10" cy="27" r="2.6" fill="' + s + '" opacity=".25"/><circle cx="30" cy="12" r="2" fill="' + s + '" opacity=".25"/><circle cx="29" cy="29" r="1.6" fill="' + s + '" opacity=".25"/>',
       (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/>',
@@ -815,6 +853,26 @@
       (f, s) => '<ellipse cx="20" cy="21" rx="18" ry="5.5" fill="none" stroke="' + s + '" stroke-width="3" opacity=".55" transform="rotate(-20 20 21)"/><circle cx="20" cy="20" r="12.5" ' + A(f, s) + '/>',
       (f, s) => '<path d="M20 3 Q33 20 33 26 A13 13 0 0 1 7 26 Q7 20 20 3Z" ' + A(f, s) + '/>',
       (f, s) => rot(8, (a) => '<path d="M20 2 V6.5" stroke="' + s + '" stroke-width="2.5" stroke-linecap="round" transform="rotate(' + a + ' 20 20)"/>') + '<circle cx="20" cy="20" r="12" ' + A(f, s) + '/>'
+    ] },
+    { name: 'Leafs', noun: 'leaf', lid: ['#B7D99A', '#5C8F3E'], rib: '#FFE27A', face: [22, 20, 27, 28, 22, 24, 21, 28], items: [
+      (f, s) => '<path d="M20 4 Q36 12 33 28 Q28 36 20 37 Q12 36 7 28 Q4 12 20 4Z" ' + A(f, s) + '/><path d="M20 8 V36" stroke="' + s + '" stroke-width="1.2" opacity=".3" fill="none"/>',
+      (f, s) => '<path d="M20 26 V38" stroke="#4E9A63" stroke-width="2.5" stroke-linecap="round"/>' + [[13, 13], [27, 13], [13, 27], [27, 27]].map((p) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="8" ' + A(f, s) + '/>').join(''),
+      (f, s) => '<path d="M10 18 Q10 36 20 37 Q30 36 30 18Z" ' + A(f, s) + '/><path d="M8 18 Q8 6 20 6 Q32 6 32 18Z" fill="#B9824F" stroke="#8A5A2B" stroke-width="1.5" stroke-linejoin="round"/>',
+      (f, s) => '<circle cx="20" cy="27" r="11" ' + A(f, s) + '/><path d="M20 17 V11" stroke="#4E9A63" stroke-width="2.2" stroke-linecap="round"/><path d="M20 12 Q8 12 6 3 Q18 3 20 12Z M20 11 Q32 11 34 2 Q22 2 20 11Z" fill="#8FC9A9" stroke="#3F8C7C" stroke-width="1.3" stroke-linejoin="round"/>',
+      (f, s) => '<path d="M6 34 Q4 10 22 5 Q36 5 35 20 Q34 34 6 34Z" ' + A(f, s) + '/><path d="M8 33 Q20 22 31 10" stroke="' + s + '" stroke-width="1.2" opacity=".3" fill="none"/>',
+      (f, s) => '<circle cx="12" cy="24" r="9" ' + A(f, s) + '/><circle cx="28" cy="24" r="9" ' + A(f, s) + '/><circle cx="20" cy="15" r="10" ' + A(f, s) + '/>',
+      (f, s) => '<ellipse cx="20" cy="21" rx="16" ry="11" transform="rotate(-20 20 21)" ' + A(f, s) + '/><path d="M6 28 Q20 20 34 13" stroke="' + s + '" stroke-width="1.2" opacity=".3" fill="none"/>',
+      (f, s) => '<path d="M20 3 L30 15 H10Z M20 10 L33 25 H7Z M20 18 L36 35 H4Z" ' + A(f, s) + '/><rect x="17.5" y="35" width="5" height="4" fill="#B9824F"/>'
+    ] },
+    { name: 'Loves', noun: 'love', lid: ['#F4B3C8', '#C2527E'], rib: '#FFFDF8', face: [20, 20, 24, 20, 20, 19, 20, 27], items: [
+      (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/>',
+      (f, s) => '<g transform="translate(14 -1) scale(.6)"><path d="' + HEART + '" fill="#FFFDF8" stroke="' + s + '" stroke-width="2" stroke-linejoin="round" opacity=".85"/></g><g transform="translate(-1 6) scale(.9)"><path d="' + HEART + '" ' + A(f, s) + '/></g>',
+      (f, s) => '<path d="M5 11 H35 V31 H5Z" ' + A(f, s) + '/><path d="M5 11 L20 23 L35 11" fill="none" stroke="' + s + '" stroke-width="1.5" stroke-linejoin="round"/>',
+      (f, s) => '<path d="' + HEART + '" ' + A(f, s) + '/><path d="M32 4 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#FFE27A" stroke="none"/>',
+      (f, s) => '<circle cx="20" cy="20" r="16" ' + A(f, s) + '/><path d="' + HEART + '" transform="translate(10 12) scale(.5)" fill="#FFFDF8" opacity=".75"/>',
+      (f, s) => '<path d="M20 30 Q14 36 20 39" fill="none" stroke="' + s + '" stroke-width="1.5" stroke-linecap="round"/><path d="' + HEART + '" transform="translate(0 -6)" ' + A(f, s) + '/>',
+      (f, s) => '<path d="M20 20 L5 10 V30Z M20 20 L35 10 V30Z" ' + A(f, s) + '/><circle cx="20" cy="20" r="5" fill="#FFFDF8" stroke="' + s + '" stroke-width="1.5"/>',
+      (f, s) => '<path d="M6 16 H34 V36 H6Z" ' + A(f, s) + '/><path d="M4 11 H36 V17 H4Z" ' + A(f, s) + '/><path d="M20 11 V36" stroke="#FFFDF8" stroke-width="3"/><path d="M20 11 Q10 2 12 9 Q14 12 20 11 Q26 12 28 9 Q30 2 20 11Z" fill="#FFFDF8" stroke="' + s + '" stroke-width="1.3"/>'
     ] }
   ];
 
@@ -826,7 +884,10 @@
       '<path d="M17.5 ' + (y + 3.2) + ' Q20 ' + (y + 5.8) + ' 22.5 ' + (y + 3.2) + '" fill="none" stroke="#17414F" stroke-width="1.4" stroke-linecap="round"/>';
   }
 
-  const defaultJarName = (n) => 'Jar ' + (n + 1) + ' · ' + THEMES[n % THEMES.length].name;
+  const themeIdx = (n) => { const v = (S.jarThemes || {})[n]; return v != null && THEMES[v] ? v : n % THEMES.length; };
+  const themeOf = (n) => THEMES[themeIdx(n)];
+  const THEME_ORDER = [0, 1, 2, 4, 5, 3]; // Seashells, Flowers, Candys, Leafs, Loves, Stars
+  const defaultJarName = (n) => 'Jar ' + (n + 1) + ' · ' + themeOf(n).name;
   const jarName = (n) => S.jarNames[n] || defaultJarName(n);
   const jarCount = (n) => S.jar.filter((g) => g.jarNo === n).length;
   function curJarNo() {
@@ -857,20 +918,41 @@
 
   function renderJar() { renderJarPage(); renderHomeJar(); }
   function renderHomeJar() {
-    const no = curJarNo(); const items = S.jar.filter((g) => g.jarNo === no); const th = THEMES[no % THEMES.length];
+    const no = curJarNo(); const items = S.jar.filter((g) => g.jarNo === no); const th = themeOf(no);
     let past = 0; for (let k = 0; k < no; k++) if (jarCount(k)) past++;
     $('#home-jar').innerHTML = jarSvg(items, th, true);
     $('#home-jar-sum').textContent = jarName(no) + ': ' + items.length + ' of ' + JAR_MAX + ' ' + th.noun + 's' + (past ? ' · ' + past + ' in your collection' : '') + '.';
   }
+  // ---------- Miso the cat: a different kind word each day ----------
+  const CAT_MSGS = [
+    'You are doing better than you think.', 'Small steps still move you forward.', 'Today is a good day to be gentle with yourself.',
+    'Your effort matters, even when nobody sees it.', 'Rest is part of the work too.', 'You are allowed to be proud of yourself.',
+    'One kind thought can change your whole afternoon.', 'You have already survived every hard day so far.', 'Be the calm in your own little room.',
+    'Something good is on its way to you.', 'It is okay to go slowly. The tide still arrives.', 'You are more capable than yesterday.',
+    'Drink some water and stretch. I will wait here, purring.', 'Your feelings are welcome here.', 'Done is better than perfect.',
+    'A tiny win is still a win.', 'You bring warmth to the people around you.', 'Breathe in, breathe out. You have got this.',
+    'Today you only need to do the next small thing.', 'Mistakes mean you are trying. Keep going.', 'You deserve the same kindness you give others.',
+    'Look at how far you have come.', 'Soft days are still good days.', 'Believe in the version of you that keeps showing up.',
+    'Your ideas are worth sharing.', 'Even cats nap before big adventures. Rest, then shine.', 'Plant one good habit today and let it grow.',
+    'You are enough, exactly as you are.', 'Joy is hiding in small things. Go find some.', 'Meow! I am proud of you today.', 'Keep the streak going. Small tides move big boats.'
+  ];
+  function renderCat() {
+    const el = $('#cat-msg'); if (!el) return;
+    const d = new Date(); const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    el.textContent = '“' + CAT_MSGS[day % CAT_MSGS.length] + '”';
+  }
+
   function renderJarPage() {
     const cur = curJarNo();
     let view = U.jarView == null ? cur : U.jarView;
     if (view !== cur && !jarCount(view)) view = cur;
     const items = S.jar.filter((g) => g.jarNo === view);
-    const th = THEMES[view % THEMES.length];
+    const th = themeOf(view);
     U.viewNo = view; $('#jar-h').textContent = jarName(view);
     const jn = $('#jar-name'); if (document.activeElement !== jn) jn.value = jarName(view);
-    $('#jar-theme').textContent = th.name + ' theme · jar ' + (view + 1);
+    const EMO = ['🐚', '🌸', '🍬', '⭐', '🍃', '💗'];
+    $('#jar-theme').innerHTML = '<label class="fl" for="jar-theme-sel">Jar Theme</label><select id="jar-theme-sel" data-bind="jartheme">' + THEME_ORDER.map((i) => '<option value="' + i + '"' + (i === themeIdx(view) ? ' selected' : '') + '>' + EMO[i] + '  ' + THEMES[i].name + '</option>').join('') + '</select>';
+    renderCat();
     $('#jar').innerHTML = jarSvg(items, th, false);
     const n = items.length;
     $('#jar-sum').textContent = n ? n + ' of ' + JAR_MAX + ' ' + th.noun + 's. Tap one to read its message.' : 'This jar is empty. Add the first thing you are grateful for.';
@@ -886,7 +968,7 @@
     const past = []; for (let k = 0; k <= cur; k++) if (k === cur || jarCount(k)) past.push(k);
     $('#collection').hidden = false;
     $('#jarcards').innerHTML = past.map((k) => {
-      const its = S.jar.filter((g) => g.jarNo === k); const t = THEMES[k % THEMES.length];
+      const its = S.jar.filter((g) => g.jarNo === k); const t = themeOf(k);
       return '<button class="jarcard" type="button" data-act="jarview" data-n="' + k + '" aria-pressed="' + (k === view) + '" aria-label="Open ' + esc(jarName(k)) + ', ' + its.length + ' of ' + JAR_MAX + '">' +
         jarSvg(its, t, true) + '<b>' + esc(jarName(k)) + '</b><small>' + (its.length ? its.length + ' / ' + JAR_MAX + (k === cur ? ' · filling now' : ' · ' + fmtDate(its[its.length - 1].date)) : 'Empty · filling now') + '</small></button>';
     }).join('');
@@ -1124,16 +1206,18 @@
     } else if (h === 'notes') page = 'notes';
     else if (h === 'quests' || h === 'projects') page = 'quests';
     else if (h === 'goals') page = 'goals';
+    else if (h === 'profile') page = 'profile';
     else if (h === 'jar') page = 'jar';
     else if (h === 'books') page = 'books';
     else if (h.indexOf('book/') === 0) { page = 'book'; U.bookId = Number(h.slice(5)); }
     U.page = page;
-    ['home', 'project', 'notes', 'quests', 'goals', 'books', 'book', 'jar'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
-    const navOf = { home: 'home', project: 'projects', notes: 'notes', quests: 'projects', goals: 'goals', books: 'books', book: 'books', jar: 'jar' }[page];
-    ['home', 'goals', 'projects', 'books', 'notes', 'jar'].forEach((n) => $('#nav-' + n).setAttribute('aria-current', n === navOf ? 'page' : 'false'));
+    ['home', 'project', 'notes', 'quests', 'goals', 'profile', 'books', 'book', 'jar'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
+    const navOf = { home: 'home', project: 'projects', notes: 'notes', quests: 'projects', goals: 'goals', profile: 'profile', books: 'books', book: 'books', jar: 'jar' }[page];
+    ['home', 'goals', 'projects', 'books', 'notes', 'jar', 'profile'].forEach((n) => $('#nav-' + n).setAttribute('aria-current', n === navOf ? 'page' : 'false'));
     if (page === 'project') renderProject();
     if (page === 'quests') renderQuestsPage();
     if (page === 'goals') renderGoalsPage();
+    if (page === 'profile') renderProfile();
     if (page === 'jar') renderJar();
     if (page === 'books') renderBooksPage();
     if (page === 'book') renderBook();
@@ -1250,6 +1334,9 @@
     } else if (act === 'shellopen') {
       U.jarSel = id; U.jarNew = null; renderJar();
       const g = document.querySelector('.shell[data-id="' + id + '"]'); if (g && g.focus && el.classList.contains('shell')) g.focus();
+    } else if (act === 'jartheme') {
+      if (!S.jarThemes) S.jarThemes = {}; S.jarThemes[U.viewNo] = Number(el.dataset.v);
+      save(); renderJar();
     } else if (act === 'jarview') {
       const n = Number(el.dataset.n); U.jarView = n === curJarNo() ? null : n; U.jarSel = null; renderJar();
       const jh = $('#jar-h'); if (jh && jh.scrollIntoView) jh.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1347,6 +1434,8 @@
     } else if (t.dataset && t.dataset.bind === 'bkcover') {
       const file = t.files && t.files[0]; const bk = bookById(U.bookId); if (!file || !bk) return;
       readImage(file, (url) => { bk.cover = url; save(); renderBook(); toast('Cover saved'); }, 420);
+    } else if (t.dataset && t.dataset.bind === 'jartheme') {
+      if (!S.jarThemes) S.jarThemes = {}; S.jarThemes[U.viewNo] = Number(t.value); save(); renderJar(); toast('Jar theme: ' + themeOf(U.viewNo).name);
     } else if (t.dataset && t.dataset.bind === 'jarname') {
       t.value = jarName(U.viewNo);
     } else if (t.dataset && t.dataset.nf) {
@@ -1419,7 +1508,7 @@
       }
     } else if (f === 'jar') {
       const gf = e.target.elements.gmsg; const v = gf.value.trim(); if (!v) return;
-      const no = curJarNo(); const th = THEMES[no % THEMES.length];
+      const no = curJarNo(); const th = themeOf(no);
       const g = { id: S.nextId++, text: v, date: todayKey(), jarNo: no, t: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 7), dx: Math.round((Math.random() - 0.5) * 6), dy: Math.round((Math.random() - 0.5) * 4), r: Math.round((Math.random() - 0.5) * 40) };
       S.jar.push(g); U.jarNew = g.id; U.jarSel = g.id; U.jarView = no; save(); gf.value = '';
       renderJar();
