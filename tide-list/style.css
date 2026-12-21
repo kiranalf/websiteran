@@ -456,3 +456,10 @@ input[type=number] { min-height: 44px; border-radius: 14px; border: 2px solid va
 #goals-h .yearin { width: 4.4ch; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 6px; background: transparent; font: inherit; font-weight: 700; color: inherit; display: inline-block; }
 #goals-h .yearin:hover, #goals-h .yearin:focus { background: transparent; border: 0; }
 #goals-h .yearin:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+
+/* Project page: line up buttons with the fields beside them */
+.trackbox .row { align-items: flex-end; }
+.trackbox .row .btn, .addform .btn { height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; }
+.trackbox .row label.small { display: flex; flex-direction: column; gap: 4px; }
+.addrow2 { display: flex; gap: 10px; align-items: flex-end; flex: 1 0 100%; }
+.addrow2 label, .trackbox .row label { margin-bottom: 0; }
