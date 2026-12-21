@@ -101,6 +101,24 @@
     return h;
   }
 
+  // Ticking a project task also ticks today's box in that project's daily tracker.
+  // The first tick starts the count: day 1 becomes that day.
+  function syncTracker(t) {
+    const hb = t.proj && habitByName(t.proj); if (!hb || !hb.target) return;
+    const tk = todayKey();
+    const sameDay = (x) => x.proj === t.proj && x.done && x.doneAt && ymd(new Date(x.doneAt)) === tk;
+    if (t.done) {
+      if (trackerDone(hb) === 0 && hb.start !== tk) hb.start = tk;
+      const off = diffDays(tk, hb.start);
+      if (off < 0 || off >= hb.target) return;
+      const arr = S.habitLog[tk] || [];
+      if (arr.indexOf(hb.id) === -1) { arr.push(hb.id); S.habitLog[tk] = arr; }
+    } else if (!S.tasks.some(sameDay)) {
+      const arr = S.habitLog[tk] || []; const i = arr.indexOf(hb.id);
+      if (i !== -1) { arr.splice(i, 1); if (arr.length) S.habitLog[tk] = arr; else delete S.habitLog[tk]; }
+    }
+  }
+
   // ---------- points ----------
   function stats() {
     const projects = {};
@@ -555,16 +573,16 @@
               '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
               '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side Quest</option></select></label>' +
               '<label><span class="fl">Due Date</span><input id="pt-due" type="date"></label>' +
-              '<label><span class="fl">Priority</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
+              '<div class="addrow2">' + '<label><span class="fl">Priority</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
               '<label class="xpin"><span class="fl">XP Points</span><input id="pt-xp" name="xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
-              '<button class="btn" type="submit">Add Task</button>' +
+              '<button class="btn" type="submit">Add Task</button>' + '</div>' +
             '</form>' +
             '<h3 class="gh" style="margin-top:20px">Notes</h3>' +
             (S.notes.filter((n) => n.proj === name).length ? '<ul class="plist">' + S.notes.filter((n) => n.proj === name).map((n) => '<li><button class="linkbtn" type="button" data-act="gonote" data-id="' + n.id + '">' + esc(n.title || 'Untitled') + '</button></li>').join('') + '</ul>' : '<p class="small muted">No notes linked to this project yet.</p>') +
             '<button class="btn ghost" type="button" data-act="pnewnote">New Note for This Project</button>' +
           '</div>' +
         '</div>' +
-        '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="pdel">Delete Project</button></div>' +
+        '<div class="row between"><span></span><div class="row wrapc"><button class="btn" type="button" data-act="psave">Save</button><button class="btn ghost" type="button" data-act="pdel">Delete Project</button></div></div>' +
       '</div>';
   }
 
@@ -1104,7 +1122,7 @@
     const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'toggle') {
       const t = S.tasks.find((x) => x.id === id); if (!t) return;
-      t.done = el.checked; t.doneAt = t.done ? Date.now() : 0; save();
+      t.done = el.checked; t.doneAt = t.done ? Date.now() : 0; syncTracker(t); save();
       if (t.done) toast('+' + taskXp(t) + ' XP · ' + t.title);
       refresh(true);
     } else if (act === 'tedit') { U.editId = id; refresh();
@@ -1174,6 +1192,8 @@
       }
     } else if (act === 'holdel') {
       delete S.holidays[el.dataset.k]; save(); renderCal();
+    } else if (act === 'psave') {
+      save(); toast('Project saved');
     } else if (act === 'pdel') {
       const n = S.tasks.filter((t) => t.proj === U.proj).length;
       if (confirm('Delete project "' + U.proj + '", its ' + n + ' task' + (n === 1 ? '' : 's') + ' and any daily tracker with the same name? This cannot be undone.')) {
