@@ -12,98 +12,189 @@
   <div class="hero">
     <svg aria-hidden="true" viewBox="0 0 1440 120" preserveAspectRatio="none" class="wave"><path d="M0 60 C240 10 480 110 720 60 S1200 10 1440 70 V120 H0Z" fill="#FBF4E8"/><path d="M0 85 C260 40 520 120 780 80 S1220 50 1440 95 V120 H0Z" fill="#FBF4E8" opacity=".6"/></svg>
     <header class="wrap head">
-      <div>
+      <div class="headtext">
+        <nav class="nav" aria-label="Main">
+          <a href="#/" id="nav-home">Home</a>
+          <a href="#/notes" id="nav-notes">Notes</a>
+        </nav>
         <p class="hello">Good day, captain</p>
         <h1>Tide List</h1>
-        <p class="sub">Work, personal and side quests, all in one tide pool.</p>
+        <label class="quotebox">
+          <span class="sr">Your quote. Edit it any time.</span>
+          <input id="quote" class="quote" type="text" data-bind="quote" maxlength="160" placeholder="Write a quote that keeps you going">
+          <small>Tap the quote to change it</small>
+        </label>
       </div>
       <div class="levelcard" id="level"></div>
     </header>
   </div>
   <div class="wrap toastrow" role="status" aria-live="polite"><span id="toast" class="toast" hidden></span></div>
 
-  <main class="wrap cols">
-    <section class="card" aria-labelledby="tasks-h" id="tasks-card">
-      <h2 id="tasks-h">Tasks by deadline</h2>
-      <div class="chips" id="chips"></div>
-      <div id="groups"></div>
-      <form id="add" class="addform">
-        <label class="grow"><span class="sr">New task</span><input id="f-title" type="text" placeholder="Add a new task…" required maxlength="140"></label>
-        <label><span class="sr">Category</span><select id="f-cat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
-        <label><span class="sr">Project</span><input id="f-proj" list="projects" placeholder="Project (optional)" maxlength="40"><datalist id="projects"></datalist></label>
-        <label><span class="sr">Due date</span><input id="f-due" type="date"></label>
-        <button class="btn" type="submit">Add task</button>
-      </form>
+  <!-- ===== HOME ===== -->
+  <div id="page-home">
+    <div class="wrap toprow">
+      <section class="card" aria-labelledby="goals-h" id="goals-card">
+        <h2 id="goals-h">Goals for <span id="goal-year"></span></h2>
+        <p class="muted small" id="goal-sum"></p>
+        <div class="bar thin"><div id="goal-bar" style="width:0"></div></div>
+        <ul class="goals" id="goals"></ul>
+        <form class="addform" data-form="goal">
+          <label class="grow"><span class="sr">New yearly goal</span><input id="goal-new" type="text" placeholder="Add a goal for this year…" maxlength="120" required></label>
+          <button class="btn" type="submit">Add goal</button>
+        </form>
+      </section>
+      <section class="card garden" aria-labelledby="garden-h" id="garden-card">
+        <h2 id="garden-h">My garden</h2>
+        <p class="muted small" id="garden-sum"></p>
+        <div class="plots" id="plots"></div>
+      </section>
+    </div>
+
+    <main class="wrap cols">
+      <section class="card" aria-labelledby="tasks-h" id="tasks-card">
+        <h2 id="tasks-h">Tasks by deadline</h2>
+        <div class="chips" id="chips"></div>
+        <div id="groups"></div>
+        <form id="add" class="addform">
+          <label class="grow"><span class="sr">New task</span><input id="f-title" type="text" placeholder="Add a new task…" required maxlength="140"></label>
+          <label><span class="sr">Category</span><select id="f-cat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>
+          <label><span class="sr">Project</span><input id="f-proj" list="projects" placeholder="Project (optional)" maxlength="40"><datalist id="projects"></datalist></label>
+          <label><span class="sr">Due date</span><input id="f-due" type="date"></label>
+          <button class="btn" type="submit">Add task</button>
+        </form>
+      </section>
+
+      <aside class="side">
+        <section class="card ocean center" aria-labelledby="pomo-h">
+          <h2 id="pomo-h" class="left">Pomodoro</h2>
+          <div class="row wrapc" id="pomo-modes"></div>
+          <div class="ring">
+            <svg viewBox="0 0 120 120" width="190" height="190" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#FFFDF8" stroke="#BFE3EE" stroke-width="9"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#E07A5F" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+            <div class="ringtxt"><span id="clock">25:00</span><small id="modelabel">Time to focus</small></div>
+          </div>
+          <div class="row center-row">
+            <button class="btn" id="pomo-toggle" type="button">Start</button>
+            <button class="btn ghost" id="pomo-reset" type="button">Reset</button>
+          </div>
+          <p class="muted small" id="pomo-count"></p>
+        </section>
+
+        <section class="card" aria-labelledby="music-h">
+          <h2 id="music-h">Lo-fi radio</h2>
+          <p class="muted small">Soft chords made live in your browser. Press play and keep working.</p>
+          <div class="tracks" id="tracks"></div>
+          <div class="row">
+            <button class="play" id="music-toggle" type="button" aria-label="Play music"></button>
+            <label class="grow vol">Volume<input id="vol" type="range" min="0" max="100" value="50"></label>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="quest-h">
+          <h2 id="quest-h">Project quests</h2>
+          <p class="muted small">Finish every task in a project for a +50 XP bonus. Open a project to add details.</p>
+          <div id="quests"></div>
+          <form class="addform" data-form="newproj">
+            <label class="grow"><span class="sr">New project name</span><input id="np-name" type="text" placeholder="New project…" maxlength="40" required></label>
+            <button class="btn" type="submit">Create</button>
+          </form>
+        </section>
+
+        <section class="card ocean" aria-labelledby="gcal-h">
+          <h2 id="gcal-h">Google Calendar</h2>
+          <p class="small" id="gcal-text"></p>
+          <div class="row wrapc">
+            <button class="btn" id="gcal-btn" type="button">Connect Google Calendar</button>
+          </div>
+          <details class="setup">
+            <summary>Setup: Google Client ID</summary>
+            <p class="small">Paste an OAuth Web Client ID from Google Cloud Console. See README.md for the steps. It is saved only in this browser.</p>
+            <label class="small">Client ID<input id="gcal-id" type="text" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off"></label>
+            <button class="btn ghost" id="gcal-save" type="button">Save Client ID</button>
+          </details>
+        </section>
+      </aside>
+    </main>
+
+    <section class="wrap" aria-labelledby="habit-h">
+      <div class="card cal">
+        <h2 id="habit-h">Daily side quests</h2>
+        <p class="muted small" id="habit-sum"></p>
+        <div class="hscroll"><div class="habits" id="habits"></div></div>
+        <form class="addform" data-form="habit">
+          <label class="grow"><span class="sr">New daily habit</span><input id="habit-new" type="text" placeholder="New daily habit, e.g. Drink 2 liters of water" maxlength="50" required></label>
+          <button class="btn" type="submit">Add habit</button>
+        </form>
+      </div>
     </section>
 
-    <aside class="side">
-      <section class="card ocean center" aria-labelledby="pomo-h">
-        <h2 id="pomo-h" class="left">Pomodoro</h2>
-        <div class="row wrapc" id="pomo-modes"></div>
-        <div class="ring">
-          <svg viewBox="0 0 120 120" width="190" height="190" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#FFFDF8" stroke="#BFE3EE" stroke-width="9"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#E07A5F" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
-          <div class="ringtxt"><span id="clock">25:00</span><small id="modelabel">Time to focus</small></div>
+    <section class="wrap" aria-labelledby="cal-h">
+      <div class="card cal">
+        <div class="calhead">
+          <div>
+            <h2 id="cal-h">Calendar</h2>
+            <p class="muted small" id="cal-title"></p>
+          </div>
+          <div class="row wrapc">
+            <button class="btn ghost" id="cal-prev" type="button" aria-label="Previous">‹</button>
+            <button class="btn ghost" id="cal-today" type="button">Today</button>
+            <button class="btn ghost" id="cal-next" type="button" aria-label="Next">›</button>
+            <button class="pill" id="v-week" type="button">Week</button>
+            <button class="pill" id="v-month" type="button">Month</button>
+          </div>
         </div>
-        <div class="row center-row">
-          <button class="btn" id="pomo-toggle" type="button">Start</button>
-          <button class="btn ghost" id="pomo-reset" type="button">Reset</button>
-        </div>
-        <p class="muted small" id="pomo-count"></p>
-      </section>
-
-      <section class="card" aria-labelledby="music-h">
-        <h2 id="music-h">Lo-fi radio</h2>
-        <p class="muted small">Soft chords made live in your browser. Press play and keep working.</p>
-        <div class="tracks" id="tracks"></div>
-        <div class="row">
-          <button class="play" id="music-toggle" type="button" aria-label="Play music"></button>
-          <label class="grow vol">Volume<input id="vol" type="range" min="0" max="100" value="50"></label>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="quest-h">
-        <h2 id="quest-h">Project quests</h2>
-        <p class="muted small">Finish every task in a project for a +50 XP bonus.</p>
-        <div id="quests"></div>
-      </section>
-
-      <section class="card ocean" aria-labelledby="gcal-h">
-        <h2 id="gcal-h">Google Calendar</h2>
-        <p class="small" id="gcal-text"></p>
-        <div class="row wrapc">
-          <button class="btn" id="gcal-btn" type="button">Connect Google Calendar</button>
-        </div>
-        <details class="setup">
-          <summary>Setup: Google Client ID</summary>
-          <p class="small">Paste an OAuth Web Client ID from Google Cloud Console. See README.md for the steps. It is saved only in this browser.</p>
-          <label class="small">Client ID<input id="gcal-id" type="text" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off"></label>
-          <button class="btn ghost" id="gcal-save" type="button">Save Client ID</button>
-        </details>
-      </section>
-    </aside>
-  </main>
-
-  <section class="wrap" aria-labelledby="cal-h">
-    <div class="card cal">
-      <div class="calhead">
-        <div>
-          <h2 id="cal-h">Calendar</h2>
-          <p class="muted small" id="cal-title"></p>
-        </div>
-        <div class="row wrapc">
-          <button class="btn ghost" id="cal-prev" type="button" aria-label="Previous">‹</button>
-          <button class="btn ghost" id="cal-today" type="button">Today</button>
-          <button class="btn ghost" id="cal-next" type="button" aria-label="Next">›</button>
-          <button class="pill" id="v-week" type="button">Week</button>
-          <button class="pill" id="v-month" type="button">Month</button>
+        <p class="muted small">Tap a day to cross it off. Holidays are marked in coral.</p>
+        <div id="cal"></div>
+        <div class="holbox">
+          <h3 class="gh">Upcoming holidays</h3>
+          <ul class="hollist" id="hol-list"></ul>
+          <form class="addform" data-form="holiday">
+            <label><span class="sr">Holiday date</span><input id="hol-date" type="date" required></label>
+            <label class="grow"><span class="sr">Holiday name</span><input id="hol-name" type="text" placeholder="Add your own special day…" maxlength="50" required></label>
+            <button class="btn ghost" type="submit">Add day</button>
+          </form>
         </div>
       </div>
-      <p class="muted small">Tap a day to cross it off.</p>
-      <div id="cal"></div>
-    </div>
-  </section>
+    </section>
+  </div>
 
-  <footer class="wrap foot">Keep the streak going. Small tides move big boats.</footer>
+  <!-- ===== PROJECT ===== -->
+  <div id="page-project" class="wrap" hidden></div>
+
+  <!-- ===== NOTES ===== -->
+  <div id="page-notes" class="wrap" hidden>
+    <a class="back" href="#/">‹ Back to Home</a>
+    <div class="notes">
+      <section class="card" aria-labelledby="nl-h">
+        <h2 id="nl-h">Notes</h2>
+        <div class="row wrapc">
+          <label class="grow"><span class="sr">Search notes</span><input id="n-search" type="text" placeholder="Search notes…" data-bind="nsearch"></label>
+          <button class="btn" id="n-new" type="button" data-act="nnew">New note</button>
+        </div>
+        <ul class="nlist" id="n-list"></ul>
+      </section>
+      <section class="card" aria-labelledby="ne-h">
+        <h2 id="ne-h" class="sr">Note editor</h2>
+        <p class="empty" id="n-empty">Pick a note or create a new one.</p>
+        <div id="n-editor" hidden>
+          <label class="small muted">Title<input id="n-title" type="text" data-bind="ntitle" maxlength="100" placeholder="Untitled"></label>
+          <label class="small muted">Note<textarea id="n-body" data-bind="nbody" rows="16" placeholder="Write anything here. It saves by itself."></textarea></label>
+          <div class="row wrapc between">
+            <span class="small muted" id="n-meta"></span>
+            <button class="btn ghost" type="button" data-act="ndel">Delete note</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer class="wrap foot">
+    <p>Keep the streak going. Small tides move big boats.</p>
+    <p class="small">Your data lives only in this browser. Make a backup now and then:
+      <button class="linkbtn" id="bk-export" type="button">Download backup</button> ·
+      <button class="linkbtn" id="bk-import" type="button">Restore backup</button>
+      <input id="bk-file" type="file" accept="application/json,.json" hidden>
+    </p>
+  </footer>
 
   <script src="app.js"></script>
 </body>

@@ -17,22 +17,55 @@
     side: { label: 'Side quest', pts: 15, cls: 'side-q' }
   };
   const RANKS = ['Tadpole', 'Shell Collector', 'Tide Walker', 'Reef Ranger', 'Wave Rider', 'Deep Diver'];
+  const HABIT_XP = 3;
+  const projLink = (name) => '#/project/' + encodeURIComponent(name);
+  const fmtDate = (k) => { const d = parse(k); return DN[d.getDay()] + ', ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear(); };
 
   // ---------- storage ----------
   const KEY = 'tidelist.v1';
-  let S = { tasks: [], crossed: {}, sessions: 0, nextId: 1, clientId: '' };
+  let S = {
+    tasks: [], crossed: {}, sessions: 0, nextId: 1, clientId: '',
+    quote: 'Small tides move big boats.',
+    goals: [],
+    habits: [{ id: 'h1', name: 'Walk 30 minutes' }, { id: 'h2', name: 'Sleep 8 hours' }, { id: 'h3', name: 'Take medicine' }],
+    habitLog: {},   // 'YYYY-MM-DD' -> [habit ids]
+    pdata: {},      // project name -> { desc, notes, due }
+    notes: [],      // { id, title, body, updated }
+    holidays: {},   // your own special days: 'YYYY-MM-DD' -> name
+    flowers: 0
+  };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* ignore */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
 
   // ---------- ui state (not saved) ----------
-  const U = { filter: 'all', view: 'week', anchor: new Date(), toastT: null };
+  const U = { filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
   const todayKey = () => ymd(new Date());
 
   function toast(msg) {
     const el = $('#toast');
     el.textContent = msg; el.hidden = false;
     clearTimeout(U.toastT);
-    U.toastT = setTimeout(() => { el.hidden = true; }, 2600);
+    U.toastT = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  // ---------- holidays (Indonesia) ----------
+  // Fixed dates repeat every year. Islamic, Chinese, Hindu and Buddhist holidays move each year,
+  // so they are listed per year. Entries marked ~ for 2027 are estimates: check the official SKB.
+  const HOL_FIXED = { '01-01': 'Tahun Baru Masehi', '05-01': 'Hari Buruh', '06-01': 'Hari Lahir Pancasila', '08-17': 'Hari Kemerdekaan RI', '12-25': 'Hari Raya Natal' };
+  const HOL_MOVE = {
+    '2026-01-16': "Isra Mi'raj", '2026-02-17': 'Tahun Baru Imlek', '2026-03-19': 'Hari Raya Nyepi',
+    '2026-03-21': 'Idul Fitri', '2026-03-22': 'Idul Fitri', '2026-04-03': 'Wafat Isa Almasih', '2026-04-05': 'Paskah',
+    '2026-05-14': 'Kenaikan Isa Almasih', '2026-05-27': 'Idul Adha', '2026-05-31': 'Hari Raya Waisak',
+    '2026-06-16': 'Tahun Baru Islam', '2026-08-25': 'Maulid Nabi',
+    '2027-01-05': "Isra Mi'raj ~", '2027-02-06': 'Tahun Baru Imlek ~', '2027-03-09': 'Hari Raya Nyepi ~',
+    '2027-03-10': 'Idul Fitri ~', '2027-03-11': 'Idul Fitri ~', '2027-03-26': 'Wafat Isa Almasih ~', '2027-03-28': 'Paskah ~',
+    '2027-05-06': 'Kenaikan Isa Almasih ~', '2027-05-17': 'Idul Adha ~', '2027-05-20': 'Hari Raya Waisak ~',
+    '2027-06-06': 'Tahun Baru Islam ~', '2027-08-15': 'Maulid Nabi ~'
+  };
+  function holidayMap() {
+    const m = {};
+    for (let y = 2025; y <= 2032; y++) Object.keys(HOL_FIXED).forEach((k) => { m[y + '-' + k] = HOL_FIXED[k]; });
+    return Object.assign(m, HOL_MOVE, S.holidays);
   }
 
   // ---------- points ----------
@@ -43,14 +76,18 @@
       const p = projects[t.proj] || (projects[t.proj] = { name: t.proj, done: 0, total: 0 });
       p.total++; if (t.done) p.done++;
     });
+    Object.keys(S.pdata).forEach((n) => { if (!projects[n]) projects[n] = { name: n, done: 0, total: 0 }; });
     const list = Object.values(projects);
-    const bonus = list.filter((p) => p.done === p.total).length * 50;
-    let xp = bonus + S.sessions * 5;
+    const bonus = list.filter((p) => p.total > 0 && p.done === p.total).length * 50;
+    const ids = new Set(S.habits.map((h) => h.id));
+    let habitCount = 0;
+    Object.keys(S.habitLog).forEach((k) => { habitCount += S.habitLog[k].filter((id) => ids.has(id)).length; });
+    let xp = bonus + S.sessions * 5 + habitCount * HABIT_XP;
     S.tasks.forEach((t) => { if (t.done) xp += CATS[t.cat].pts; });
     return { xp, projects: list };
   }
 
-  function renderLevel() {
+  function renderLevel(announce) {
     const { xp } = stats();
     const level = Math.floor(xp / 100) + 1;
     const into = xp % 100;
@@ -59,14 +96,111 @@
       '<div class="lvl-top"><b>Lv ' + level + ' · ' + RANKS[Math.min(level - 1, RANKS.length - 1)] + '</b><span>' + xp + ' XP</span></div>' +
       '<div class="bar"><div style="width:' + into + '%"></div></div>' +
       '<span class="small muted">' + (100 - into) + ' XP to next level · ' + done + ' of ' + S.tasks.length + ' tasks done</span>';
+    // a finished level earns one flower, and flowers are never taken away
+    const earned = Math.floor(xp / 100);
+    if (earned > S.flowers) {
+      S.flowers = earned; save();
+      if (announce) toast('Level up! A new ' + FLOWERS[(earned - 1) % FLOWERS.length].n + ' bloomed in your garden');
+    }
+    renderGarden(into / 100, level);
   }
 
+  // ---------- garden ----------
+  const FLOWERS = [
+    { n: 'Daisy', p: '#FFFFFF', c: '#F2B84B', k: 10 },
+    { n: 'Tulip', p: '#E8738B', c: '#F7D774', k: 5 },
+    { n: 'Sunflower', p: '#F5B82E', c: '#6B3E1E', k: 12 },
+    { n: 'Lavender', p: '#9B8AD6', c: '#F3EEFF', k: 6 },
+    { n: 'Poppy', p: '#E5533D', c: '#2B1B17', k: 6 },
+    { n: 'Forget-me-not', p: '#7FC1E8', c: '#FFE27A', k: 5 },
+    { n: 'Cosmos', p: '#F6A5C0', c: '#F2B84B', k: 8 },
+    { n: 'Marigold', p: '#F08A24', c: '#8A3C22', k: 9 }
+  ];
+
+  // growth 0..1: below 0.5 only the stem grows, then the flower opens
+  function flowerSvg(i, g) {
+    const f = FLOWERS[i % FLOWERS.length];
+    const cy = g >= 1 ? 30 : 76 - (g < 0.5 ? 12 + 34 * (g / 0.5) : 46);
+    const s = g < 0.5 ? 0 : 0.25 + 0.75 * ((g - 0.5) / 0.5);
+    let petals = '';
+    if (s > 0) {
+      for (let j = 0; j < f.k; j++) {
+        petals += '<ellipse cx="30" cy="' + (cy - 11 * s) + '" rx="' + (f.k > 9 ? 3.6 : 5.2) * s + '" ry="' + 11 * s + '" fill="' + f.p + '" stroke="#17414F" stroke-opacity=".25" stroke-width=".6" transform="rotate(' + (j * 360 / f.k) + ' 30 ' + cy + ')"/>';
+      }
+      petals += '<circle cx="30" cy="' + cy + '" r="' + 5.5 * Math.max(s, 0.45) + '" fill="' + f.c + '"/>';
+    } else {
+      petals = '<circle cx="30" cy="' + cy + '" r="3.2" fill="#6BA777"/>';
+    }
+    const ly = cy + (78 - cy) * 0.6;
+    return '<svg viewBox="0 0 60 84" aria-hidden="true">' +
+      '<ellipse cx="30" cy="79" rx="20" ry="4" fill="#C9A27A" opacity=".55"/>' +
+      '<path d="M30 78 L30 ' + cy + '" stroke="#4E9A63" stroke-width="3" stroke-linecap="round"/>' +
+      '<ellipse cx="22" cy="' + ly + '" rx="8" ry="3.4" fill="#6BA777" transform="rotate(-25 22 ' + ly + ')"/>' +
+      '<ellipse cx="38" cy="' + (ly + 6) + '" rx="8" ry="3.4" fill="#6BA777" transform="rotate(25 38 ' + (ly + 6) + ')"/>' +
+      petals + '</svg>';
+  }
+
+  function renderGarden(progress, level) {
+    const n = S.flowers;
+    $('#garden-sum').textContent = n
+      ? n + (n === 1 ? ' flower' : ' flowers') + ' planted. Finish level ' + level + ' to bloom the next one.'
+      : 'Finish level 1 (100 XP) to plant your first flower. The sprout grows as you earn XP.';
+    let h = '';
+    for (let i = 0; i < n; i++) {
+      h += '<div class="plot" role="img" aria-label="' + FLOWERS[i % FLOWERS.length].n + ', earned at level ' + (i + 1) + '" title="' + FLOWERS[i % FLOWERS.length].n + ' · level ' + (i + 1) + '">' + flowerSvg(i, 1) + '</div>';
+    }
+    h += '<div class="plot growing" role="img" aria-label="Growing: ' + Math.round(progress * 100) + ' percent to level ' + level + '" title="Growing ' + Math.round(progress * 100) + '%">' + flowerSvg(n, Math.max(progress, 0.02)) + '</div>';
+    const total = Math.max(12, Math.ceil((n + 1) / 6) * 6);
+    for (let i = n + 1; i < total; i++) h += '<div class="plot empty" aria-hidden="true"><svg viewBox="0 0 60 84"><ellipse cx="30" cy="79" rx="20" ry="4" fill="#C9A27A" opacity=".35"/></svg></div>';
+    $('#plots').innerHTML = h;
+  }
+
+  // ---------- goals + quote ----------
+  function renderGoals() {
+    $('#goal-year').textContent = new Date().getFullYear();
+    const done = S.goals.filter((g) => g.done).length;
+    $('#goal-sum').textContent = S.goals.length ? done + ' of ' + S.goals.length + ' goals reached. Edit any goal by typing in it.' : 'No goals yet. What do you want to reach this year?';
+    $('#goal-bar').style.width = (S.goals.length ? Math.round(done / S.goals.length * 100) : 0) + '%';
+    $('#goals').innerHTML = S.goals.map((g) =>
+      '<li class="goal' + (g.done ? ' done' : '') + '"><input type="checkbox" data-act="goaldone" data-id="' + g.id + '"' + (g.done ? ' checked' : '') + ' aria-label="Goal reached">' +
+      '<input class="plain" type="text" data-bind="goaltext" data-id="' + g.id + '" value="' + esc(g.text) + '" maxlength="120" aria-label="Goal text">' +
+      '<button class="del" type="button" data-act="goaldel" data-id="' + g.id + '" aria-label="Delete goal">×</button></li>').join('');
+  }
+
+  // ---------- habits ----------
+  function renderHabits() {
+    const t0 = new Date(); const days = [];
+    for (let i = 6; i >= 0; i--) days.push(addDays(t0, -i));
+    const tk = ymd(t0);
+    const doneToday = (S.habitLog[tk] || []).filter((id) => S.habits.some((h) => h.id === id)).length;
+    $('#habit-sum').textContent = S.habits.length
+      ? 'Today: ' + doneToday + ' of ' + S.habits.length + ' done. Each check earns +' + HABIT_XP + ' XP. Tap a past day to fill it in.'
+      : 'Add a daily habit to start tracking.';
+    const has = (k, id) => (S.habitLog[k] || []).indexOf(id) !== -1;
+    const streak = (id) => {
+      let n = 0; let d = t0;
+      if (!has(ymd(d), id)) d = addDays(d, -1);
+      while (has(ymd(d), id)) { n++; d = addDays(d, -1); }
+      return n;
+    };
+    let h = '<div class="hrow hhead"><span></span>' + days.map((d) => '<span' + (ymd(d) === tk ? ' class="tdy"' : '') + '>' + DN[d.getDay()] + '<b>' + d.getDate() + '</b></span>').join('') + '<span>Streak</span><span></span></div>';
+    S.habits.forEach((hb) => {
+      h += '<div class="hrow"><span class="hname">' + esc(hb.name) + '</span>' + days.map((d) => {
+        const k = ymd(d); const on = has(k, hb.id);
+        return '<button class="dot" type="button" data-act="habit" data-id="' + hb.id + '" data-k="' + k + '" aria-pressed="' + on + '" aria-label="' + esc(hb.name) + ', ' + DN[d.getDay()] + ' ' + d.getDate() + '"><i>' + (on ? '✓' : '') + '</i></button>';
+      }).join('') + '<span class="streak">' + streak(hb.id) + ' day' + (streak(hb.id) === 1 ? '' : 's') + '</span>' +
+        '<button class="del" type="button" data-act="habitdel" data-id="' + hb.id + '" aria-label="Delete habit ' + esc(hb.name) + '">×</button></div>';
+    });
+    $('#habits').innerHTML = S.habits.length ? h : '';
+  }
+
+  // ---------- project quests ----------
   function renderQuests() {
     const { projects } = stats();
     $('#quests').innerHTML = projects.length ? projects.map((p) => {
-      const full = p.done === p.total;
-      return '<div class="quest"><div class="quest-top"><span>' + esc(p.name) + '</span><span>' + (full ? 'Complete +50 XP' : p.done + ' / ' + p.total) + '</span></div>' +
-        '<div class="bar"><div style="width:' + Math.round(p.done / p.total * 100) + '%;background:' + (full ? '#E07A5F' : '#2F7A94') + '"></div></div></div>';
+      const full = p.total > 0 && p.done === p.total;
+      return '<div class="quest"><div class="quest-top"><a href="' + projLink(p.name) + '">' + esc(p.name) + '</a><span>' + (full ? 'Complete +50 XP' : p.total ? p.done + ' / ' + p.total : 'No tasks') + '</span></div>' +
+        '<div class="bar"><div style="width:' + (p.total ? Math.round(p.done / p.total * 100) : 0) + '%;background:' + (full ? '#E07A5F' : '#2F7A94') + '"></div></div></div>';
     }).join('') : '<p class="muted small">Give tasks a project name to start a quest.</p>';
     $('#projects').innerHTML = projects.map((p) => '<option value="' + esc(p.name) + '">').join('');
   }
@@ -83,7 +217,7 @@
     const c = CATS[t.cat];
     return '<li class="task' + (t.done ? ' done' : '') + '">' +
       '<input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? ' checked' : '') + ' aria-label="Mark done: ' + esc(t.title) + '">' +
-      '<span class="t-main"><span class="t-title">' + esc(t.title) + '</span><span class="t-meta">' + (t.proj ? esc(t.proj) + ' · ' : '') + dueLabel(t.due) + '</span></span>' +
+      '<span class="t-main"><span class="t-title">' + esc(t.title) + '</span><span class="t-meta">' + (t.proj ? '<a href="' + projLink(t.proj) + '">' + esc(t.proj) + '</a> · ' : '') + dueLabel(t.due) + '</span></span>' +
       '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="xp">+' + c.pts + ' XP</span>' +
       '<button class="del" type="button" data-act="del" data-id="' + t.id + '" aria-label="Delete ' + esc(t.title) + '">×</button></li>';
   }
@@ -110,6 +244,63 @@
     });
     if (done.length) html += '<div class="group"><h3 class="gh">Done · ' + done.length + '</h3><ul class="list" style="list-style:none;margin:0;padding:0">' + done.map(taskRow).join('') + '</ul></div>';
     $('#groups').innerHTML = html || '<p class="empty">No tasks yet. Add your first one below.</p>';
+  }
+
+  // ---------- project sub-page ----------
+  function renderProject() {
+    const name = U.proj;
+    const pd = S.pdata[name] || {};
+    const ts = S.tasks.filter((t) => t.proj === name).sort((a, b) => (a.done - b.done) || (a.due || '9999').localeCompare(b.due || '9999'));
+    const done = ts.filter((t) => t.done).length;
+    const full = ts.length > 0 && done === ts.length;
+    const left = pd.due ? diffDays(pd.due, todayKey()) : null;
+    const dueNote = left === null ? '' : left < 0 ? 'Past deadline by ' + (-left) + ' day' + (left === -1 ? '' : 's') : left === 0 ? 'Due today' : left + ' day' + (left === 1 ? '' : 's') + ' left';
+    $('#page-project').innerHTML =
+      '<a class="back" href="#/">‹ Back to Home</a>' +
+      '<div class="card proj">' +
+        '<p class="gh">Project quest</p>' +
+        '<h2 class="ptitle">' + esc(name) + '</h2>' +
+        '<div class="bar"><div style="width:' + (ts.length ? Math.round(done / ts.length * 100) : 0) + '%;background:' + (full ? '#E07A5F' : '#2F7A94') + '"></div></div>' +
+        '<p class="small muted">' + (ts.length ? done + ' of ' + ts.length + ' tasks done' + (full ? ' · quest complete, +50 XP earned' : ' · finish all of them for +50 XP') : 'No tasks yet. Add the first step below.') + '</p>' +
+        '<div class="pgrid">' +
+          '<div>' +
+            '<label class="small muted">Deadline<input type="date" data-bind="pdue" value="' + esc(pd.due || '') + '"></label>' +
+            '<p class="small ' + (left !== null && left < 0 ? 'over' : 'muted') + '">' + dueNote + '</p>' +
+            '<label class="small muted">What is this project about?<textarea data-bind="pdesc" rows="4" placeholder="Goal, scope, why it matters…">' + esc(pd.desc || '') + '</textarea></label>' +
+            '<label class="small muted">Project notes<textarea data-bind="pnotes" rows="9" placeholder="Links, ideas, meeting notes, next steps…">' + esc(pd.notes || '') + '</textarea></label>' +
+          '</div>' +
+          '<div>' +
+            '<h3 class="gh">Tasks in this project</h3>' +
+            (ts.length ? '<ul class="list" style="list-style:none;margin:0 0 14px;padding:0">' + ts.map(taskRow).join('') + '</ul>' : '') +
+            '<form class="addform" data-form="ptask">' +
+              '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
+              '<label><span class="sr">Category</span><select id="pt-cat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
+              '<label><span class="sr">Due date</span><input id="pt-due" type="date"></label>' +
+              '<button class="btn" type="submit">Add task</button>' +
+            '</form>' +
+          '</div>' +
+        '</div>' +
+        '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="pdel">Delete project</button></div>' +
+      '</div>';
+  }
+
+  // ---------- notes sub-page ----------
+  const curNote = () => S.notes.find((n) => n.id === U.noteId);
+  function renderNotes() {
+    const q = U.nsearch.trim().toLowerCase();
+    const list = S.notes.filter((n) => !q || (n.title + ' ' + n.body).toLowerCase().indexOf(q) !== -1).sort((a, b) => b.updated - a.updated);
+    $('#n-list').innerHTML = list.length ? list.map((n) =>
+      '<li><button type="button" class="nitem" data-act="nopen" data-id="' + n.id + '" aria-pressed="' + (n.id === U.noteId) + '"><b>' + esc(n.title || 'Untitled') + '</b><small>' + esc((n.body || '').replace(/\s+/g, ' ').slice(0, 60) || 'Empty note') + '</small></button></li>').join('')
+      : '<li class="empty">' + (S.notes.length ? 'No notes match your search.' : 'No notes yet. Press New note.') + '</li>';
+    const n = curNote();
+    $('#n-editor').hidden = !n; $('#n-empty').hidden = !!n;
+    if (n && document.activeElement !== $('#n-title') && document.activeElement !== $('#n-body')) loadEditor(n);
+    if (n) noteMeta(n);
+  }
+  function loadEditor(n) { $('#n-title').value = n.title; $('#n-body').value = n.body; }
+  function noteMeta(n) {
+    const d = new Date(n.updated);
+    $('#n-meta').textContent = 'Saved ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
   // ---------- Google Calendar ----------
@@ -178,6 +369,7 @@
     $('#v-week').setAttribute('aria-pressed', U.view === 'week');
     $('#v-month').setAttribute('aria-pressed', U.view === 'month');
     const t0 = todayKey();
+    const H = holidayMap();
     const tasksOn = (k) => S.tasks.filter((t) => t.due === k);
     if (U.view === 'week') {
       const a = U.anchor; const mon = addDays(a, -((a.getDay() + 6) % 7)); const sun = addDays(mon, 6);
@@ -186,7 +378,8 @@
       for (let i = 0; i < 7; i++) {
         const d = addDays(mon, i); const k = ymd(d); const cr = !!S.crossed[k];
         h += '<div class="day' + (k === t0 ? ' today' : '') + (cr ? ' crossed' : '') + '">' +
-          '<button class="dayhead" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + DN[d.getDay()] + ' ' + d.getDate() + '"><small>' + DN[d.getDay()] + '</small><span>' + d.getDate() + '</span></button>' +
+          '<button class="dayhead" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + DN[d.getDay()] + ' ' + d.getDate() + (H[k] ? ', holiday: ' + esc(H[k]) : '') + '"><small>' + DN[d.getDay()] + '</small><span>' + d.getDate() + '</span></button>' +
+          (H[k] ? '<div class="chip hol">' + esc(H[k]) + '</div>' : '') +
           (G.events[k] || []).map((e) => '<div class="chip ev">' + esc(e.title) + '</div>').join('') +
           tasksOn(k).map((t) => '<div class="chip ' + CATS[t.cat].cls + (t.done ? ' dn' : '') + '">' + esc(t.title) + '</div>').join('') + '</div>';
       }
@@ -202,12 +395,19 @@
         const k = ymd(new Date(y, m, n)); const cr = !!S.crossed[k];
         const nt = tasksOn(k).length; const ne = (G.events[k] || []).length;
         const info = [nt ? nt + (nt === 1 ? ' task' : ' tasks') : '', ne ? ne + (ne === 1 ? ' event' : ' events') : ''].filter(Boolean).join(' · ') || '\u00a0';
-        h += '<button class="cell' + (k === t0 ? ' today' : '') + (cr ? ' crossed' : '') + '" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + MN[m] + ' ' + n + '"><b>' + n + '</b><small>' + info + '</small>' +
+        h += '<button class="cell' + (k === t0 ? ' today' : '') + (cr ? ' crossed' : '') + (H[k] ? ' hol' : '') + '" type="button" data-act="cross" data-k="' + k + '" aria-pressed="' + cr + '" aria-label="' + (cr ? 'Uncross ' : 'Cross off ') + MN[m] + ' ' + n + (H[k] ? ', holiday: ' + esc(H[k]) : '') + '"><b>' + n + '</b>' +
+          (H[k] ? '<em>' + esc(H[k]) + '</em>' : '') + '<small>' + info + '</small>' +
           (cr ? '<svg aria-hidden="true" viewBox="0 0 40 40" preserveAspectRatio="none"><path d="M4 4L36 36M36 4L4 36" stroke="#E07A5F" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' : '') + '</button>';
       }
       $('#cal').innerHTML = h + '</div>';
       ensureEvents(new Date(y, m, 1), new Date(y, m, dim));
     }
+    const up = Object.keys(H).filter((k) => k >= t0).sort().slice(0, 6);
+    $('#hol-list').innerHTML = up.map((k) => {
+      const n = diffDays(k, t0);
+      return '<li><span class="hd">' + fmtDate(k) + '</span><span class="hn">' + esc(H[k]) + '</span><span class="hl muted">' + (n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days') + '</span>' +
+        (S.holidays[k] ? '<button class="del" type="button" data-act="holdel" data-k="' + k + '" aria-label="Remove ' + esc(H[k]) + '">×</button>' : '<span class="delsp"></span>') + '</li>';
+    }).join('');
   }
 
   // ---------- pomodoro ----------
@@ -239,7 +439,7 @@
     P.left = Math.max(0, Math.ceil((P.endAt - Date.now()) / 1000));
     if (P.left === 0) {
       P.running = false; beep();
-      if (P.mode === 'focus') { S.sessions++; save(); toast('Focus round done! +5 XP'); P.mode = 'break'; renderLevel(); }
+      if (P.mode === 'focus') { S.sessions++; save(); toast('Focus round done! +5 XP'); P.mode = 'break'; renderLevel(true); }
       else { toast('Break over. Ready for the next round?'); P.mode = 'focus'; }
       P.left = DUR[P.mode];
     }
@@ -299,18 +499,41 @@
       : '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
   }
 
+  // ---------- routing ----------
+  function route() {
+    const h = location.hash.replace(/^#\/?/, '');
+    let page = 'home';
+    if (h.indexOf('project/') === 0) {
+      page = 'project';
+      try { U.proj = decodeURIComponent(h.slice(8)); } catch (e) { U.proj = h.slice(8); }
+    } else if (h === 'notes') page = 'notes';
+    U.page = page;
+    ['home', 'project', 'notes'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
+    $('#nav-home').setAttribute('aria-current', page === 'notes' ? 'false' : 'page');
+    $('#nav-notes').setAttribute('aria-current', page === 'notes' ? 'page' : 'false');
+    if (page === 'project') renderProject();
+    if (page === 'notes') { if (!curNote() && S.notes.length) U.noteId = S.notes.slice().sort((a, b) => b.updated - a.updated)[0].id; renderNotes(); loadCurrent(); }
+    window.scrollTo(0, 0);
+  }
+  function loadCurrent() { const n = curNote(); if (n) loadEditor(n); }
+
+  // ---------- refresh ----------
+  function refresh(announce) {
+    renderTasks(); renderLevel(announce); renderQuests(); renderCal(); renderHabits();
+    if (U.page === 'project') renderProject();
+  }
+
   // ---------- events ----------
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]'); if (!el) return;
-    const act = el.dataset.act;
+    const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'toggle') {
-      const t = S.tasks.find((x) => x.id === Number(el.dataset.id)); if (!t) return;
+      const t = S.tasks.find((x) => x.id === id); if (!t) return;
       t.done = el.checked; t.doneAt = t.done ? Date.now() : 0; save();
       if (t.done) toast('+' + CATS[t.cat].pts + ' XP · ' + t.title);
-      renderTasks(); renderLevel(); renderQuests(); renderCal();
+      refresh(true);
     } else if (act === 'del') {
-      S.tasks = S.tasks.filter((x) => x.id !== Number(el.dataset.id)); save();
-      renderTasks(); renderLevel(); renderQuests(); renderCal();
+      S.tasks = S.tasks.filter((x) => x.id !== id); save(); refresh();
     } else if (act === 'filter') { U.filter = el.dataset.v; renderTasks();
     } else if (act === 'cross') {
       const k = el.dataset.k; if (S.crossed[k]) delete S.crossed[k]; else S.crossed[k] = true;
@@ -319,6 +542,80 @@
       P.mode = el.dataset.v; P.left = DUR[P.mode]; P.running = false; renderPomo();
     } else if (act === 'track') {
       const was = M.on; if (was) stopMusic(); M.track = Number(el.dataset.v); if (was) startMusic(); renderMusic();
+    } else if (act === 'goaldone') {
+      const g = S.goals.find((x) => x.id === id); if (!g) return;
+      g.done = el.checked; save(); renderGoals(); if (g.done) toast('Goal reached. Well done!');
+    } else if (act === 'goaldel') {
+      S.goals = S.goals.filter((x) => x.id !== id); save(); renderGoals();
+    } else if (act === 'habit') {
+      const k = el.dataset.k; const hid = el.dataset.id; const arr = S.habitLog[k] || [];
+      const i = arr.indexOf(hid);
+      if (i === -1) { arr.push(hid); S.habitLog[k] = arr; toast('+' + HABIT_XP + ' XP · ' + S.habits.find((h) => h.id === hid).name); }
+      else { arr.splice(i, 1); if (!arr.length) delete S.habitLog[k]; else S.habitLog[k] = arr; }
+      save(); renderHabits(); renderLevel(true);
+    } else if (act === 'habitdel') {
+      const h = S.habits.find((x) => x.id === el.dataset.id);
+      if (h && confirm('Delete the habit "' + h.name + '"? Its history will no longer count for XP.')) {
+        S.habits = S.habits.filter((x) => x.id !== h.id); save(); renderHabits(); renderLevel();
+      }
+    } else if (act === 'holdel') {
+      delete S.holidays[el.dataset.k]; save(); renderCal();
+    } else if (act === 'pdel') {
+      const n = S.tasks.filter((t) => t.proj === U.proj).length;
+      if (confirm('Delete project "' + U.proj + '" and its ' + n + ' task' + (n === 1 ? '' : 's') + '? This cannot be undone.')) {
+        S.tasks = S.tasks.filter((t) => t.proj !== U.proj); delete S.pdata[U.proj]; save(); location.hash = '#/'; refresh();
+      }
+    } else if (act === 'nnew') {
+      const n = { id: S.nextId++, title: '', body: '', updated: Date.now() };
+      S.notes.push(n); U.noteId = n.id; U.nsearch = ''; $('#n-search').value = ''; save(); renderNotes(); loadEditor(n); $('#n-title').focus();
+    } else if (act === 'nopen') {
+      U.noteId = id; renderNotes(); loadCurrent();
+    } else if (act === 'ndel') {
+      const n = curNote();
+      if (n && confirm('Delete the note "' + (n.title || 'Untitled') + '"? This cannot be undone.')) {
+        S.notes = S.notes.filter((x) => x.id !== n.id); U.noteId = null; save(); renderNotes();
+      }
+    }
+  });
+
+  // typing in editable fields saves right away
+  document.addEventListener('input', (e) => {
+    const b = e.target.dataset && e.target.dataset.bind; if (!b) return;
+    const v = e.target.value;
+    if (b === 'quote') { S.quote = v; save(); }
+    else if (b === 'goaltext') { const g = S.goals.find((x) => x.id === Number(e.target.dataset.id)); if (g) { g.text = v; save(); } }
+    else if (b === 'pdue' || b === 'pdesc' || b === 'pnotes') {
+      const pd = S.pdata[U.proj] || (S.pdata[U.proj] = {});
+      pd[b.slice(1)] = v; save();
+      if (b === 'pdue') renderProject();
+    }
+    else if (b === 'ntitle' || b === 'nbody') {
+      const n = curNote(); if (!n) return;
+      n[b === 'ntitle' ? 'title' : 'body'] = v; n.updated = Date.now(); save(); noteMeta(n); renderNotes();
+    }
+    else if (b === 'nsearch') { U.nsearch = v; renderNotes(); }
+  });
+
+  document.addEventListener('submit', (e) => {
+    const f = e.target.dataset && e.target.dataset.form; if (!f) return;
+    e.preventDefault();
+    if (f === 'goal') {
+      const v = $('#goal-new').value.trim(); if (!v) return;
+      S.goals.push({ id: S.nextId++, text: v, done: false }); save(); $('#goal-new').value = ''; renderGoals(); $('#goal-new').focus();
+    } else if (f === 'habit') {
+      const v = $('#habit-new').value.trim(); if (!v) return;
+      S.habits.push({ id: 'h' + S.nextId++, name: v }); save(); $('#habit-new').value = ''; renderHabits(); $('#habit-new').focus();
+    } else if (f === 'holiday') {
+      const k = $('#hol-date').value; const v = $('#hol-name').value.trim(); if (!k || !v) return;
+      S.holidays[k] = v; save(); $('#hol-name').value = ''; renderCal(); toast('Added ' + v);
+    } else if (f === 'newproj') {
+      const v = $('#np-name').value.trim(); if (!v) return;
+      if (!S.pdata[v]) S.pdata[v] = {};
+      save(); $('#np-name').value = ''; location.hash = projLink(v);
+    } else if (f === 'ptask') {
+      const title = $('#pt-title').value.trim(); if (!title) return;
+      S.tasks.push({ id: S.nextId++, title, cat: $('#pt-cat').value, proj: U.proj, due: $('#pt-due').value || '', done: false, doneAt: 0 });
+      save(); refresh();
     }
   });
 
@@ -327,7 +624,7 @@
     const title = $('#f-title').value.trim(); if (!title) return;
     S.tasks.push({ id: S.nextId++, title, cat: $('#f-cat').value, proj: $('#f-proj').value.trim(), due: $('#f-due').value || '', done: false, doneAt: 0 });
     save(); $('#f-title').value = ''; $('#f-title').focus();
-    renderTasks(); renderLevel(); renderQuests(); renderCal();
+    refresh();
   });
 
   $('#pomo-toggle').addEventListener('click', () => {
@@ -354,7 +651,34 @@
     S.clientId = $('#gcal-id').value.trim(); save(); G.error = ''; renderGcal(); toast('Client ID saved');
   });
 
+  // ---------- backup ----------
+  $('#bk-export').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'tide-list-backup-' + todayKey() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Backup downloaded');
+  });
+  $('#bk-import').addEventListener('click', () => $('#bk-file').click());
+  $('#bk-file').addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!data || !Array.isArray(data.tasks)) throw new Error('bad');
+        if (!confirm('Replace everything in this browser with this backup?')) return;
+        S = Object.assign(S, data); save(); location.reload();
+      } catch (err) { toast('That file is not a Tide List backup'); }
+    };
+    r.readAsText(file); e.target.value = '';
+  });
+
   // ---------- init ----------
   $('#f-due').value = todayKey();
-  renderLevel(); renderTasks(); renderQuests(); renderPomo(); renderMusic(); renderGcal(); renderCal();
+  $('#quote').value = S.quote;
+  renderGoals(); renderLevel(false); renderTasks(); renderQuests(); renderHabits(); renderPomo(); renderMusic(); renderGcal(); renderCal();
+  window.addEventListener('hashchange', route);
+  route();
 })();
