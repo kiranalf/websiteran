@@ -1,4 +1,4 @@
-# Tide List
+# Ran's Room
 
 Dashboard tugas pribadi: tugas per deadline, poin & level, taman bunga, goal tahunan + quote, habit harian, halaman project, catatan, kalender minggu/bulan dengan hari libur, Pomodoro, lo-fi, dan Google Calendar (baca saja).
 Tanpa build dan tanpa server backend. Data tugas tersimpan di `localStorage` browser kamu.
@@ -76,4 +76,9 @@ Semua data (tugas, goal, habit, catatan, dll.) disimpan di `localStorage` browse
 - Gratitude Jar punya halaman sendiri (#/jar), terpisah dari Notes. Di Home ada kartu Gratitude Jar ringkas dengan toples saat ini dan kolom pesan.
 - Tab Project (#/projects) mengelompokkan project menjadi Work, Personal, dan Side Quest. Tipe project dipilih saat membuat project atau di halaman project (kalau tidak, mengikuti kategori task terbanyak).
 - Buku punya status Paused. Daftar buku (Reading, Want to Read, Paused, Finished) ada di kartu My Books di bawah rak, menampilkan 3 buku per grup dengan tombol See More.
-- Judul "Tide List" di header bisa diganti (tombol pensil) dan tetap menjadi link ke Home. Judul kartu dan label memakai huruf besar di awal setiap kata.
+- Judul "Ran's Room" di header bisa diganti (tombol pensil) dan tetap menjadi link ke Home. Judul kartu dan label memakai huruf besar di awal setiap kata.
+
+## Editor Notes
+
+- Notes: tombol Save mengosongkan Editor lagi; catatan baru dibuat saat mulai mengetik.
+- Nama situs default sekarang "Ran's Room".

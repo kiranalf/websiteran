@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tide List</title>
+  <title>Ran's Room</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="style.css">
@@ -14,7 +14,7 @@
     <header class="wrap head">
       <div class="headtext">
         <p class="hello">Good day, captain</p>
-        <h1 class="sitetitle"><a id="site-link" href="#/">Tide List</a><input id="site-input" type="text" maxlength="30" aria-label="Site title" hidden><button class="editbtn" id="site-edit" type="button" aria-label="Rename the site title" title="Rename">✎</button></h1>
+        <h1 class="sitetitle"><a id="site-link" href="#/">Ran's Room</a><input id="site-input" type="text" maxlength="30" aria-label="Site title" hidden><button class="editbtn" id="site-edit" type="button" aria-label="Rename the site title" title="Rename">✎</button></h1>
         <label class="quotebox">
           <span class="sr">Your quote. Edit it any time.</span>
           <input id="quote" class="quote" type="text" data-bind="quote" maxlength="160" placeholder="Write a quote that keeps you going">
@@ -252,8 +252,8 @@
           <h2 id="ne-h">Editor</h2>
           <button class="btn ghost" id="n-expand" type="button" data-act="nexpand" aria-pressed="false">⤢ Expand</button>
         </div>
-        <p class="empty" id="n-empty">Pick a note or create a new one.</p>
-        <div id="n-editor" hidden>
+        <p class="empty" id="n-empty" hidden>Pick a note or create a new one.</p>
+        <div id="n-editor">
           <label class="fld"><span class="fl">Title</span><input id="n-title" type="text" data-bind="ntitle" maxlength="100" placeholder="Untitled"></label>
           <div class="nmeta3">
             <label><span class="fl">Folder</span><input id="n-folder" type="text" list="folders" data-bind="nfolder" maxlength="40" placeholder="e.g. Work"><datalist id="folders"></datalist></label>
@@ -283,7 +283,10 @@
           <p class="small muted">Tip: hold Ctrl (or Cmd) and click a link to open it. For PDF or Word files, upload them to Google Drive and paste the share link.</p>
           <div class="row wrapc between">
             <span class="small muted" id="n-meta"></span>
-            <button class="btn ghost" type="button" data-act="ndel">Delete Note</button>
+            <div class="row wrapc">
+              <button class="btn" id="n-save" type="button" data-act="nsave">Save</button>
+              <button class="btn ghost" id="n-del" type="button" data-act="ndel">Delete Note</button>
+            </div>
           </div>
         </div>
       </section>

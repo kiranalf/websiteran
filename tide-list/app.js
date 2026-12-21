@@ -196,12 +196,12 @@
   }
 
   // ---------- site title ----------
-  const siteName = () => S.title || 'Tide List';
+  const siteName = () => S.title || "Ran's Room";
   function renderSiteTitle() { $('#site-link').textContent = siteName(); document.title = siteName(); }
   const siteInput = $('#site-input');
   function endSiteEdit(saveIt) {
     if (siteInput.hidden) return;
-    if (saveIt) { const v = siteInput.value.trim(); S.title = v && v !== 'Tide List' ? v : ''; save(); }
+    if (saveIt) { const v = siteInput.value.trim(); S.title = v && v !== "Ran's Room" ? v : ''; save(); }
     siteInput.hidden = true; $('#site-link').hidden = false; $('#site-edit').hidden = false; renderSiteTitle(); if (saveIt) $('#site-edit').focus();
   }
   $('#site-edit').addEventListener('click', () => { siteInput.value = siteName(); $('#site-link').hidden = true; $('#site-edit').hidden = true; siteInput.hidden = false; siteInput.focus(); siteInput.select(); });
@@ -606,13 +606,25 @@
     });
     $('#n-list').innerHTML = html || '<li class="empty">' + (S.notes.length ? 'No notes match these filters.' : 'No notes yet. Press New note.') + '</li>';
     const n = curNote();
-    $('#n-editor').hidden = !n; $('#n-empty').hidden = !!n;
-    if (n && !$('#n-editor').contains(document.activeElement)) loadEditor(n);
-    if (n) noteMeta(n);
+    $('#n-editor').hidden = false; $('#n-empty').hidden = true; $('#n-del').hidden = !n;
+    if (!$('#n-editor').contains(document.activeElement)) { if (n) loadEditor(n); else clearEditor(); }
+    if (n) noteMeta(n); else $('#n-meta').textContent = 'New note. It is saved as you type.';
+  }
+  const bookOptions = () => '<option value="">No Book</option>' + S.books.map((b) => '<option value="' + b.id + '">' + esc(b.title) + '</option>').join('');
+  function clearEditor() {
+    $('#n-title').value = ''; $('#n-body').innerHTML = ''; $('#n-folder').value = ''; $('#n-cat').value = 'General'; $('#n-proj').value = '';
+    $('#n-book').innerHTML = bookOptions(); $('#n-book').value = ''; $('#n-tags').value = '';
+  }
+  // the editor can be blank; the note is created on the first thing you type
+  function startNote() {
+    const n = newNote();
+    n.title = $('#n-title').value; n.folder = $('#n-folder').value.trim(); n.cat = $('#n-cat').value; n.proj = $('#n-proj').value.trim();
+    n.book = Number($('#n-book').value) || ''; n.tags = parseTags($('#n-tags').value);
+    return n;
   }
   function loadEditor(n) {
     $('#n-title').value = n.title; $('#n-body').innerHTML = noteHtml(n); $('#n-folder').value = n.folder || '';
-    $('#n-cat').value = noteCat(n); $('#n-proj').value = n.proj || ''; $('#n-book').innerHTML = '<option value="">No Book</option>' + S.books.map((b) => '<option value="' + b.id + '">' + esc(b.title) + '</option>').join(''); $('#n-book').value = n.book || ''; $('#n-tags').value = (n.tags || []).join(', ');
+    $('#n-cat').value = noteCat(n); $('#n-proj').value = n.proj || ''; $('#n-book').innerHTML = bookOptions(); $('#n-book').value = n.book || ''; $('#n-tags').value = (n.tags || []).join(', ');
   }
   function noteMeta(n) {
     const d = new Date(n.updated);
@@ -644,8 +656,9 @@
   const noteHtml = (n) => (n.html != null ? cleanHtml(n.html) : esc(n.body || '').replace(/\n/g, '<br>'));
 
   function syncBody() {
-    const n = curNote(); const ed = $('#n-body'); if (!n) return;
-    if (!ed.textContent.trim() && !ed.querySelector('img')) ed.innerHTML = '';
+    const ed = $('#n-body'); const blank = !ed.textContent.trim() && !ed.querySelector('img');
+    let n = curNote(); if (!n) { if (blank) return; n = startNote(); }
+    if (blank) ed.innerHTML = '';
     n.html = ed.innerHTML; n.body = (ed.innerText || ed.textContent || '').trim();
     n.updated = Date.now(); save(); noteMeta(n); renderNotes();
   }
@@ -1073,7 +1086,7 @@
     if (page === 'jar') renderJar();
     if (page === 'books') renderBooksPage();
     if (page === 'book') renderBook();
-    if (page === 'notes') { if (!curNote() && S.notes.length) U.noteId = S.notes.slice().sort((a, b) => b.updated - a.updated)[0].id; renderNotesPage(); }
+    if (page === 'notes') renderNotesPage();
     window.scrollTo(0, 0);
   }
   function loadCurrent() { const n = curNote(); if (n) loadEditor(n); }
@@ -1168,8 +1181,10 @@
       }
     } else if (act === 'nnew') {
       const f = U.nf;
-      const n = newNote({ folder: f.folder && f.folder !== '__none' ? f.folder : '', cat: f.cat || 'General', proj: f.proj || '', tags: f.tag ? [f.tag] : [] });
-      U.nsearch = ''; $('#n-search').value = ''; renderNotes(); loadEditor(n); $('#n-title').focus();
+      U.noteId = null; U.nsearch = ''; $('#n-search').value = ''; clearEditor();
+      if (f.folder && f.folder !== '__none') $('#n-folder').value = f.folder;
+      if (f.cat) $('#n-cat').value = f.cat; if (f.proj) $('#n-proj').value = f.proj; if (f.tag) $('#n-tags').value = f.tag;
+      renderNotes(); $('#n-title').focus();
     } else if (act === 'fmt') { fmt(el.dataset.cmd);
     } else if (act === 'ins') { openIns(el.dataset.v);
     } else if (act === 'inscancel') { $('#ins-dlg').close();
@@ -1186,10 +1201,16 @@
       if (confirm('Remove this gratitude message?')) { S.jar = S.jar.filter((x) => x.id !== id); if (U.jarSel === id) U.jarSel = null; save(); renderJar(); }
     } else if (act === 'nopen') {
       U.noteId = id; renderNotes(); loadCurrent();
+    } else if (act === 'nsave') {
+      const n = curNote();
+      if (!n) { toast('Write something first, then press Save'); return; }
+      const empty = !n.title.trim() && !(n.body || '').trim() && !/<img/.test(n.html || '');
+      if (empty) { S.notes = S.notes.filter((x) => x.id !== n.id); toast('Empty note not saved'); } else toast('Note saved');
+      U.noteId = null; save(); clearEditor(); renderNotes(); $('#n-title').focus();
     } else if (act === 'ndel') {
       const n = curNote();
       if (n && confirm('Delete the note "' + (n.title || 'Untitled') + '"? This cannot be undone.')) {
-        S.notes = S.notes.filter((x) => x.id !== n.id); U.noteId = null; save(); renderNotes();
+        S.notes = S.notes.filter((x) => x.id !== n.id); U.noteId = null; save(); clearEditor(); renderNotes();
       }
     }
   });
@@ -1206,8 +1227,8 @@
       if (b === 'pdue') renderProject();
     }
     else if (b === 'ntitle' || b === 'nbody' || b === 'nfolder' || b === 'ncat' || b === 'nproj' || b === 'ntags') {
-      const n = curNote(); if (!n) return;
       if (b === 'nbody') { syncBody(); return; }
+      const n = curNote() || startNote();
       if (b === 'ntitle') n.title = v; else if (b === 'nfolder') n.folder = v.trim();
       else if (b === 'ncat') n.cat = v; else if (b === 'nproj') n.proj = v.trim(); else n.tags = parseTags(v);
       n.updated = Date.now(); save(); noteMeta(n); renderNotes();
@@ -1215,7 +1236,7 @@
     else if (b === 'goalyear') { const n = Number(v); if (n >= 2000 && n <= 2100) { S.goalYear = n; save(); } }
     else if (b === 'pcat') { const pd = S.pdata[U.proj] || (S.pdata[U.proj] = {}); pd.cat = v; save(); renderQuests(); }
     else if (b === 'ppri') { const pd = S.pdata[U.proj] || (S.pdata[U.proj] = {}); pd.priority = Number(v) || 0; if (!pd.priority) delete pd.priority; save(); renderQuests(); }
-    else if (b === 'nbook') { const n = curNote(); if (!n) return; n.book = Number(v) || ''; n.updated = Date.now(); save(); noteMeta(n); renderNotes(); }
+    else if (b === 'nbook') { const n = curNote() || startNote(); n.book = Number(v) || ''; n.updated = Date.now(); save(); noteMeta(n); renderNotes(); }
     else if (b === 'bk') {
       const bk = bookById(U.bookId); if (!bk) return; const f = e.target.dataset.f;
       if (f === 'status') {
@@ -1421,7 +1442,7 @@
         if (!data || !Array.isArray(data.tasks)) throw new Error('bad');
         if (!confirm('Replace everything in this browser with this backup?')) return;
         S = Object.assign(S, data); save(); location.reload();
-      } catch (err) { toast('That file is not a Tide List backup'); }
+      } catch (err) { toast('That file is not a backup of this app'); }
     };
     r.readAsText(file); e.target.value = '';
   });
