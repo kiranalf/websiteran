@@ -407,7 +407,8 @@ input[type=number] { min-height: 44px; border-radius: 14px; border: 2px solid va
 .editbtn:hover { background: #fff; }
 .dock { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card); border: 2px solid var(--ocean1); border-radius: 22px; box-shadow: 0 6px 20px rgba(23,65,79,.18); }
 .dock a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 78px; min-height: 58px; padding: 6px 4px; border-radius: 14px; text-decoration: none; color: var(--deep); font-weight: 700; font-size: 12px; line-height: 1.15; text-align: center; }
-.dock a .ic { font-size: 22px; line-height: 1; }
+.dock a .ic { display: block; line-height: 0; }
+.dock a .ic svg { display: block; }
 .dock a:hover { background: var(--ocean1); }
 .dock a[aria-current="page"] { background: var(--deep); color: #fff; }
 .dock a:focus-visible { outline: 3px solid var(--coral); outline-offset: 1px; }
@@ -457,9 +458,76 @@ input[type=number] { min-height: 44px; border-radius: 14px; border: 2px solid va
 #goals-h .yearin:hover, #goals-h .yearin:focus { background: transparent; border: 0; }
 #goals-h .yearin:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
 
+
 /* Project page: line up buttons with the fields beside them */
 .trackbox .row { align-items: flex-end; }
 .trackbox .row .btn, .addform .btn { height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; }
 .trackbox .row label.small { display: flex; flex-direction: column; gap: 4px; }
 .addrow2 { display: flex; gap: 10px; align-items: flex-end; flex: 1 0 100%; }
 .addrow2 label, .trackbox .row label { margin-bottom: 0; }
+
+/* Books page: side cards, genre tag */
+.booksbottom { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 24px; }
+.booksbottom .booklists { margin-top: 0; }
+.sidecards { display: flex; flex-direction: column; gap: 24px; }
+.scrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.scrow + .scrow { border-top: 2px dashed var(--ocean2); }
+.scinfo { display: flex; flex-direction: column; min-width: 0; }
+.scinfo b { font-family: 'Fraunces', Georgia, serif; font-size: 22px; }
+.scinfo small { color: var(--muted); }
+#sc-jars .jarcards { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.gtag { display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px; background: var(--ocean1); color: var(--deep); font-size: 12px; font-weight: 700; }
+@media (max-width: 900px) { .booksbottom { grid-template-columns: 1fr; } }
+
+/* ---- layout pass ---- */
+.wave { height: 90px; }
+@media (min-width: 641px) { .head { align-items: stretch; } .headside { justify-content: flex-end; } }
+/* project add-task form */
+.ptform { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.ptform label { margin: 0; min-width: 0; }
+.ptform .full { grid-column: 1 / -1; }
+.ptform input, .ptform select { width: 100%; }
+.addrow2 { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items: end; }
+.addrow2 .xpin { flex: none; }
+.addrow2 .xpin input { width: 100%; }
+.addrow2 .btn { width: 100%; }
+.pgrid > div:last-child { display: flex; flex-direction: column; }
+.pactions { margin-top: auto; padding-top: 16px; justify-content: flex-end; margin-bottom: 12px; }
+/* books page */
+.booksgrid { align-items: stretch; }
+.booksgrid > .card { display: flex; flex-direction: column; }
+.booksgrid .stackform { flex: 1; display: flex; flex-direction: column; }
+.booksgrid .stackform > .btn[type=submit] { margin-top: auto; }
+.booksbottom { align-items: stretch; }
+.sidecards { display: flex; flex-direction: column; }
+#sc-focus { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+#sc-focus .scrow { flex: 1; }
+/* home: goals card matches garden height, gratitude jar card */
+@media (min-width: 761px) {
+  .toprow { flex-wrap: nowrap; align-items: stretch; }
+  #goals-card { contain: size; display: flex; flex-direction: column; overflow: hidden; }
+  #goals-card .goals { flex: 1; min-height: 0; overflow: hidden; }
+  .garden { flex: 1 1 340px; }
+}
+.more { display: inline-block; margin-top: 6px; font-weight: 700; color: var(--deep); }
+.cols { align-items: stretch; }
+.leftcol .duo { flex: 1; align-items: stretch; }
+.side > section:last-child { flex: 1; }
+.gjar { display: flex; flex-direction: column; }
+.gjgrid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 18px; align-items: stretch; }
+.gjleft { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.gjleft .jar.mini { width: 100%; max-width: none; margin: 0 auto; }
+.gjleft .small { margin: 8px 0 0; }
+.gjright { display: flex; flex-direction: column; gap: 12px; }
+.gjright label { flex: 1; display: flex; }
+.gjright textarea { flex: 1; width: 100%; min-height: 110px; resize: none; padding: 12px; border-radius: 14px; border: 2px solid var(--ocean2); background: #fff; font: inherit; font-size: 15px; color: var(--deep); }
+.gjbtns { display: flex; gap: 10px; flex-wrap: wrap; }
+.gjbtns .btn { flex: 1 1 auto; justify-content: center; }
+.goalspage { max-width: 720px; }
+@media (max-width: 520px) { .gjgrid { grid-template-columns: 1fr; } .gjleft .jar.mini { max-width: 140px; } }
+#goals-card .addform { flex-wrap: nowrap; padding-top: 12px; }
+#goals-card .addform .grow { flex: 1 1 auto; min-width: 0; }
+#goals-card .addform .btn { flex: none; }
+#goals-card .goals { overflow-y: auto !important; }
+.pactions { margin-bottom: 17px; }
+.pgrid > div:last-child > .btn { align-self: flex-start; }

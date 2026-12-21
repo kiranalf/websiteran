@@ -220,22 +220,37 @@
   function endSiteEdit(saveIt) {
     if (siteInput.hidden) return;
     if (saveIt) { const v = siteInput.value.trim(); S.title = v && v !== "Ran's Room" ? v : ''; save(); }
-    siteInput.hidden = true; $('#site-link').hidden = false; $('#site-edit').hidden = false; renderSiteTitle(); if (saveIt) $('#site-edit').focus();
+    siteInput.hidden = true; $('#site-link').hidden = false; renderSiteTitle(); if (saveIt) $('#site-link').focus();
   }
-  $('#site-edit').addEventListener('click', () => { siteInput.value = siteName(); $('#site-link').hidden = true; $('#site-edit').hidden = true; siteInput.hidden = false; siteInput.focus(); siteInput.select(); });
+  const startSiteEdit = () => { siteInput.value = siteName(); $('#site-link').hidden = true; siteInput.hidden = false; siteInput.focus(); siteInput.select(); };
+  $('#site-link').addEventListener('dblclick', (e) => { e.preventDefault(); startSiteEdit(); });
+  $('#site-link').addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); startSiteEdit(); } });
   siteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); endSiteEdit(true); } else if (e.key === 'Escape') endSiteEdit(false); });
   siteInput.addEventListener('blur', () => endSiteEdit(true));
 
   // ---------- goals + quote ----------
+  const GOAL_HOME = 4;
+  const goalRow = (g) => '<li class="goal' + (g.done ? ' done' : '') + '"><input type="checkbox" data-act="goaldone" data-id="' + g.id + '"' + (g.done ? ' checked' : '') + ' aria-label="Goal reached">' +
+    '<input class="plain" type="text" data-bind="goaltext" data-id="' + g.id + '" value="' + esc(g.text) + '" maxlength="120" aria-label="Goal text">' +
+    '<button class="del" type="button" data-act="goaldel" data-id="' + g.id + '" aria-label="Delete goal">×</button></li>';
   function renderGoals() {
     if (document.activeElement !== $('#goal-year')) $('#goal-year').value = S.goalYear || new Date().getFullYear();
     const done = S.goals.filter((g) => g.done).length;
-    $('#goal-sum').textContent = S.goals.length ? done + ' of ' + S.goals.length + ' goals reached. Edit any goal by typing in it.' : 'No goals yet. What do you want to reach this year?';
-    $('#goal-bar').style.width = (S.goals.length ? Math.round(done / S.goals.length * 100) : 0) + '%';
-    $('#goals').innerHTML = S.goals.map((g) =>
-      '<li class="goal' + (g.done ? ' done' : '') + '"><input type="checkbox" data-act="goaldone" data-id="' + g.id + '"' + (g.done ? ' checked' : '') + ' aria-label="Goal reached">' +
-      '<input class="plain" type="text" data-bind="goaltext" data-id="' + g.id + '" value="' + esc(g.text) + '" maxlength="120" aria-label="Goal text">' +
-      '<button class="del" type="button" data-act="goaldel" data-id="' + g.id + '" aria-label="Delete goal">×</button></li>').join('');
+    const sum = S.goals.length ? done + ' of ' + S.goals.length + ' goals reached. Edit any goal by typing in it.' : 'No goals yet. What do you want to reach this year?';
+    $('#goal-sum').textContent = sum;
+    const pct = (S.goals.length ? Math.round(done / S.goals.length * 100) : 0) + '%';
+    $('#goal-bar').style.width = pct;
+    $('#goals').innerHTML = S.goals.slice(0, GOAL_HOME).map(goalRow).join('');
+    const more = $('#goals-more'); const extra = S.goals.length - GOAL_HOME;
+    more.hidden = extra <= 0; if (extra > 0) more.textContent = 'See all ' + S.goals.length + ' goals (+' + extra + ' more) →';
+    if ($('#page-goals') && !$('#page-goals').hidden) renderGoalsPage();
+  }
+  function renderGoalsPage() {
+    const done = S.goals.filter((g) => g.done).length; const yr = S.goalYear || new Date().getFullYear();
+    $('#page-goals').innerHTML = '<div class="card goalspage"><h2>Goals for ' + yr + '</h2><p class="muted small">' + (S.goals.length ? done + ' of ' + S.goals.length + ' goals reached. Edit any goal by typing in it.' : 'No goals yet. What do you want to reach this year?') + '</p>' +
+      '<div class="bar thin"><div style="width:' + (S.goals.length ? Math.round(done / S.goals.length * 100) : 0) + '%"></div></div>' +
+      '<ul class="goals">' + S.goals.map(goalRow).join('') + '</ul>' +
+      '<form class="addform" data-form="goal"><label class="grow"><span class="sr">New yearly goal</span><input name="gnew" type="text" placeholder="Add a goal for this year…" maxlength="120" required></label><button class="btn" type="submit">Add Goal</button></form></div>';
   }
 
   // ---------- habits ----------
@@ -390,7 +405,7 @@
   const BOOK_SHOW = 3;
   function renderBooksPage() {
     const c = bookCounts(); const r = shelfSvg(shelfOrder(), 99, 3);
-    const row = (b) => '<li>' + (coverSrc(b) ? '<img class="cover thumb" src="' + esc(coverSrc(b)) + '" alt="">' : '') + '<a href="#/book/' + b.id + '"><b>' + esc(b.title) + '</b><small>' + esc(b.author || 'Unknown author') + '</small></a><span class="stars" aria-label="' + (b.rating || 0) + ' of 5 stars">' + (b.rating ? stars(b.rating) : '') + '</span>' +
+    const row = (b) => '<li>' + (coverSrc(b) ? '<img class="cover thumb" src="' + esc(coverSrc(b)) + '" alt="">' : '') + '<a href="#/book/' + b.id + '"><b>' + esc(b.title) + '</b><small>' + esc(b.author || 'Unknown author') + '</small>' + (b.genre ? '<span class="gtag">' + esc(b.genre.split(',')[0].trim()) + '</span>' : '') + '</a><span class="stars" aria-label="' + (b.rating || 0) + ' of 5 stars">' + (b.rating ? stars(b.rating) : '') + '</span>' +
       (b.status === 'reading' && b.pages ? '<small class="muted">p. ' + (b.page || 0) + '/' + b.pages + '</small>' : '') + '</li>';
     const grp = (k) => {
       const l = S.books.filter((b) => b.status === k); const open = !!U.bexp[k]; const shown = open ? l : l.slice(0, BOOK_SHOW);
@@ -403,10 +418,24 @@
       '<p class="small muted" id="isbn-msg-add" role="status">Type an ISBN and press Look Up to fill in the title, author, pages and cover from the internet.</p>' +
       '<label><span class="fl">Title</span><input name="btitle" type="text" maxlength="120" required placeholder="Book title"></label>' +
       '<label><span class="fl">Author</span><input name="bauthor" type="text" maxlength="80" placeholder="Author"></label>' +
+      '<label><span class="fl">Genre</span><input name="bgenre" type="text" maxlength="40" placeholder="e.g. Fantasy, Self-help"></label>' +
       '<div class="row wrapc"><label class="numin"><span class="fl">Pages</span><input name="bpages" type="number" min="0" max="5000" placeholder="e.g. 320"></label>' +
       '<label class="grow"><span class="fl">Status</span><select name="bstatus">' + Object.keys(BSTAT).map((k) => '<option value="' + k + '"' + (k === 'want' ? ' selected' : '') + '>' + (k === 'reading' ? 'Reading Now' : BSTAT[k]) + '</option>').join('') + '</select></label></div>' +
       '<button class="btn" type="submit">Put on the Shelf</button></form></div></div>' +
-      '<div class="card booklists"><h2>My Books</h2><div class="bgroups">' + ['reading', 'want', 'paused', 'done'].map(grp).join('') + '</div></div>';
+      '<div class="booksbottom"><div class="card booklists"><h2>My Books</h2><div class="bgroups">' + ['reading', 'want', 'paused', 'done'].map(grp).join('') + '</div></div>' +
+      '<div class="sidecards">' +
+        '<div class="card" id="sc-focus"><h2>Focus Corner</h2><div class="scrow"><div class="scinfo"><b id="sc-clock"></b><small id="sc-mode"></small></div><button class="btn" type="button" data-act="scpomo" id="sc-pbtn"></button></div>' +
+          '<div class="scrow"><div class="scinfo"><b>Lo-Fi Radio</b><small id="sc-track"></small></div><button class="btn ghost" type="button" data-act="scmusic" id="sc-mbtn"></button></div></div>' +
+      '</div></div>';
+    renderShortcuts();
+  }
+  function renderShortcuts() {
+    if (!$('#sc-focus')) return;
+    $('#sc-clock').textContent = pad(Math.floor(P.left / 60)) + ':' + pad(P.left % 60);
+    $('#sc-mode').textContent = isFocus() ? 'Pomodoro · time to focus' : 'Pomodoro · rest your eyes';
+    $('#sc-pbtn').textContent = P.running ? 'Pause' : 'Start';
+    $('#sc-track').textContent = M.on ? 'Playing · ' + TRACKS[M.track].name : 'Paused · ' + TRACKS[M.track].name;
+    $('#sc-mbtn').textContent = M.on ? 'Pause' : 'Play';
   }
 
   function bookProgHtml(b) {
@@ -552,7 +581,7 @@
     $('#page-project').innerHTML =
       
       '<div class="card proj">' +
-        '<p class="gh">Project Quest</p>' +
+        '<p class="gh">Project</p>' +
         '<label class="sr" for="p-name">Project name</label><input id="p-name" class="ptitle-in" type="text" data-bind="pname" value="' + esc(name) + '" maxlength="40">' +
         '<p class="small muted">Tap the name to rename this project.</p>' +
         '<div class="bar"><div style="width:' + (ptotal ? Math.round(pdone / ptotal * 100) : 0) + '%;background:' + (pfull ? '#E07A5F' : '#2F7A94') + '"></div></div>' +
@@ -569,21 +598,21 @@
           '<div>' +
             '<h3 class="gh">Tasks in This Project</h3>' +
             (ts.length ? '<ul class="list" style="list-style:none;margin:0 0 14px;padding:0">' + ts.map(taskRow).join('') + '</ul>' : '') +
-            '<form class="addform" data-form="ptask">' +
-              '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
-              '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side Quest</option></select></label>' +
+            '<form class="addform ptform" data-form="ptask">' +
+              '<label class="full"><span class="fl">Task</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
               '<label><span class="fl">Due Date</span><input id="pt-due" type="date"></label>' +
-              '<div class="addrow2">' + '<label><span class="fl">Priority</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
+              '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side Quest</option></select></label>' +
+              '<div class="addrow2"><label><span class="fl">Priority</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
               '<label class="xpin"><span class="fl">XP Points</span><input id="pt-xp" name="xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
-              '<button class="btn" type="submit">Add Task</button>' + '</div>' +
+              '<button class="btn" type="submit">Add Task</button></div>' +
             '</form>' +
             '<h3 class="gh" style="margin-top:20px">Notes</h3>' +
             (S.notes.filter((n) => n.proj === name).length ? '<ul class="plist">' + S.notes.filter((n) => n.proj === name).map((n) => '<li><button class="linkbtn" type="button" data-act="gonote" data-id="' + n.id + '">' + esc(n.title || 'Untitled') + '</button></li>').join('') + '</ul>' : '<p class="small muted">No notes linked to this project yet.</p>') +
             '<button class="btn ghost" type="button" data-act="pnewnote">New Note for This Project</button>' +
+            '<div class="row wrapc pactions"><button class="btn" type="button" data-act="psave">Save</button><button class="btn ghost" type="button" data-act="pdel">Delete</button></div>' +
           '</div>' +
         '</div>' +
-        '<div class="row between"><span></span><div class="row wrapc"><button class="btn" type="button" data-act="psave">Save</button><button class="btn ghost" type="button" data-act="pdel">Delete Project</button></div></div>' +
-      '</div>';
+              '</div>';
   }
 
   // ---------- notes sub-page ----------
@@ -854,12 +883,12 @@
       '<button class="gtxt" type="button" data-act="shellopen" data-id="' + g.id + '"><span>' + esc(g.text) + '</span><small class="muted">' + fmtDate(g.date) + '</small></button>' +
       '<button class="del" type="button" data-act="jardel" data-id="' + g.id + '" aria-label="Delete this message">×</button></li>').join('');
     // collection: every earlier jar
-    const past = []; for (let k = 0; k < cur; k++) if (jarCount(k)) past.push(k);
-    $('#collection').hidden = !past.length;
+    const past = []; for (let k = 0; k <= cur; k++) if (k === cur || jarCount(k)) past.push(k);
+    $('#collection').hidden = false;
     $('#jarcards').innerHTML = past.map((k) => {
       const its = S.jar.filter((g) => g.jarNo === k); const t = THEMES[k % THEMES.length];
       return '<button class="jarcard" type="button" data-act="jarview" data-n="' + k + '" aria-pressed="' + (k === view) + '" aria-label="Open ' + esc(jarName(k)) + ', ' + its.length + ' of ' + JAR_MAX + '">' +
-        jarSvg(its, t, true) + '<b>' + esc(jarName(k)) + '</b><small>' + its.length + ' / ' + JAR_MAX + ' · ' + fmtDate(its[its.length - 1].date) + '</small></button>';
+        jarSvg(its, t, true) + '<b>' + esc(jarName(k)) + '</b><small>' + (its.length ? its.length + ' / ' + JAR_MAX + (k === cur ? ' · filling now' : ' · ' + fmtDate(its[its.length - 1].date)) : 'Empty · filling now') + '</small></button>';
     }).join('');
   }
 
@@ -1015,6 +1044,7 @@
     $('#ring').setAttribute('stroke-dashoffset', String(326.7 * (1 - P.left / DUR[P.mode])));
     $('#pomo-toggle').textContent = P.running ? 'Pause' : 'Start';
     $('#pomo-count').textContent = 'Focus rounds so far: ' + S.sessions + ' · each one earns +5 XP';
+    renderShortcuts();
     document.title = P.running ? pad(Math.floor(P.left / 60)) + ':' + pad(P.left % 60) + ' · ' + siteName() : siteName();
   }
 
@@ -1081,6 +1111,7 @@
     b.innerHTML = M.on
       ? '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>'
       : '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+    renderShortcuts();
   }
 
   // ---------- routing ----------
@@ -1092,15 +1123,17 @@
       try { U.proj = decodeURIComponent(h.slice(8)); } catch (e) { U.proj = h.slice(8); }
     } else if (h === 'notes') page = 'notes';
     else if (h === 'quests' || h === 'projects') page = 'quests';
+    else if (h === 'goals') page = 'goals';
     else if (h === 'jar') page = 'jar';
     else if (h === 'books') page = 'books';
     else if (h.indexOf('book/') === 0) { page = 'book'; U.bookId = Number(h.slice(5)); }
     U.page = page;
-    ['home', 'project', 'notes', 'quests', 'books', 'book', 'jar'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
-    const navOf = { home: 'home', project: 'projects', notes: 'notes', quests: 'projects', books: 'books', book: 'books', jar: 'jar' }[page];
-    ['home', 'projects', 'books', 'notes', 'jar'].forEach((n) => $('#nav-' + n).setAttribute('aria-current', n === navOf ? 'page' : 'false'));
+    ['home', 'project', 'notes', 'quests', 'goals', 'books', 'book', 'jar'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
+    const navOf = { home: 'home', project: 'projects', notes: 'notes', quests: 'projects', goals: 'goals', books: 'books', book: 'books', jar: 'jar' }[page];
+    ['home', 'goals', 'projects', 'books', 'notes', 'jar'].forEach((n) => $('#nav-' + n).setAttribute('aria-current', n === navOf ? 'page' : 'false'));
     if (page === 'project') renderProject();
     if (page === 'quests') renderQuestsPage();
+    if (page === 'goals') renderGoalsPage();
     if (page === 'jar') renderJar();
     if (page === 'books') renderBooksPage();
     if (page === 'book') renderBook();
@@ -1117,6 +1150,7 @@
   }
 
   // ---------- events ----------
+  document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'TEXTAREA' && t.name === 'gmsg' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); t.form.requestSubmit(); } });
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const act = el.dataset.act; const id = Number(el.dataset.id);
@@ -1139,7 +1173,7 @@
     } else if (act === 'isbnfind') {
       const f = el.closest('form'); const msg = $('#isbn-msg-add'); msg.textContent = 'Looking it up…'; el.disabled = true;
       fetchIsbn(f.elements.bisbn.value).then((m) => {
-        U.isbnMeta = m; f.elements.btitle.value = m.title; if (m.author) f.elements.bauthor.value = m.author; if (m.pages) f.elements.bpages.value = m.pages;
+        U.isbnMeta = m; f.elements.btitle.value = m.title; if (m.author) f.elements.bauthor.value = m.author; if (m.pages) f.elements.bpages.value = m.pages; if (m.genre && !f.elements.bgenre.value) f.elements.bgenre.value = m.genre;
         msg.textContent = 'Found: ' + m.title + (m.author ? ' by ' + m.author : '') + '. Check it and press Put it on the shelf.';
       }).catch((e) => { msg.textContent = isbnError(e); }).then(() => { el.disabled = false; });
     } else if (act === 'bkfill') {
@@ -1192,8 +1226,10 @@
       }
     } else if (act === 'holdel') {
       delete S.holidays[el.dataset.k]; save(); renderCal();
+    } else if (act === 'scpomo') { $('#pomo-toggle').click(); renderShortcuts();
+    } else if (act === 'scmusic') { $('#music-toggle').click(); renderShortcuts();
     } else if (act === 'psave') {
-      save(); toast('Project saved');
+      save(); toast('Project saved'); location.hash = '#/projects';
     } else if (act === 'pdel') {
       const n = S.tasks.filter((t) => t.proj === U.proj).length;
       if (confirm('Delete project "' + U.proj + '", its ' + n + ' task' + (n === 1 ? '' : 's') + ' and any daily tracker with the same name? This cannot be undone.')) {
@@ -1327,8 +1363,8 @@
     const f = e.target.dataset && e.target.dataset.form; if (!f) return;
     e.preventDefault();
     if (f === 'goal') {
-      const v = $('#goal-new').value.trim(); if (!v) return;
-      S.goals.push({ id: S.nextId++, text: v, done: false }); save(); $('#goal-new').value = ''; renderGoals(); $('#goal-new').focus();
+      const gi = e.target.elements.gnew; const v = gi.value.trim(); if (!v) return;
+      S.goals.push({ id: S.nextId++, text: v, done: false }); save(); gi.value = ''; renderGoals(); gi.focus();
     } else if (f === 'habit') {
       const v = $('#habit-new').value.trim(); if (!v) return;
       const days = Number($('#habit-days').value) || 0; const xp = $('#habit-xp').value === '' ? HABIT_XP : Math.max(0, Number($('#habit-xp').value));
@@ -1349,8 +1385,8 @@
     } else if (f === 'book') {
       const fe = e.target.elements; const title = fe.btitle.value.trim(); if (!title) return;
       const st = fe.bstatus.value; const pages = Math.max(0, Number(fe.bpages.value) || 0); const td = todayKey();
-      const bk = { id: S.nextId++, title, author: fe.bauthor.value.trim(), genre: '', pages, page: st === 'done' ? pages : 0, year: 0, publisher: '', link: '', status: st, rating: 0, started: st === 'want' ? '' : td, finished: st === 'done' ? td : '', about: '', quote: '', isbn: '', cover: '', color: S.books.length % SPINES.length };
-      const m = U.isbnMeta; if (m && m.isbn === isbnNorm(fe.bisbn.value)) { bk.isbn = m.isbn; bk.genre = m.genre || ''; bk.publisher = m.publisher || ''; bk.year = m.year || 0; bk.about = m.about || ''; bk.cover = m.cover || ''; } else if (isbnNorm(fe.bisbn.value)) bk.isbn = isbnNorm(fe.bisbn.value);
+      const bk = { id: S.nextId++, title, author: fe.bauthor.value.trim(), genre: fe.bgenre.value.trim(), pages, page: st === 'done' ? pages : 0, year: 0, publisher: '', link: '', status: st, rating: 0, started: st === 'want' ? '' : td, finished: st === 'done' ? td : '', about: '', quote: '', isbn: '', cover: '', color: S.books.length % SPINES.length };
+      const m = U.isbnMeta; if (m && m.isbn === isbnNorm(fe.bisbn.value)) { bk.isbn = m.isbn; bk.genre = bk.genre || m.genre || ''; bk.publisher = m.publisher || ''; bk.year = m.year || 0; bk.about = m.about || ''; bk.cover = m.cover || ''; } else if (isbnNorm(fe.bisbn.value)) bk.isbn = isbnNorm(fe.bisbn.value);
       U.isbnMeta = null;
       S.books.push(bk); save(); if (st === 'done') toast('Finished book! +' + BOOK_XP + ' XP');
       renderBooksPage(); renderHomeShelf(); renderLevel(st === 'done');

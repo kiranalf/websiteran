@@ -10,11 +10,11 @@
 </head>
 <body>
   <div class="hero">
-    <svg aria-hidden="true" viewBox="0 0 1440 120" preserveAspectRatio="none" class="wave"><path d="M0 60 C240 10 480 110 720 60 S1200 10 1440 70 V120 H0Z" fill="#FBF4E8"/><path d="M0 85 C260 40 520 120 780 80 S1220 50 1440 95 V120 H0Z" fill="#FBF4E8" opacity=".6"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 1440 120" preserveAspectRatio="none" class="wave"><path d="M0 42 C200 82 420 2 700 42 S1180 82 1440 32 V120 H0Z" fill="#9CCDDD"/><path d="M0 72 C260 32 500 112 780 67 S1200 37 1440 77 V120 H0Z" fill="#D3E9F1"/><path d="M0 98 C260 58 520 128 780 93 S1220 68 1440 103 V120 H0Z" fill="#FBF4E8"/></svg>
     <header class="wrap head">
       <div class="headtext">
         <p class="hello">Good day, captain</p>
-        <h1 class="sitetitle"><a id="site-link" href="#/">Ran's Room</a><input id="site-input" type="text" maxlength="30" aria-label="Site title" hidden><button class="editbtn" id="site-edit" type="button" aria-label="Rename the site title" title="Rename">✎</button></h1>
+        <h1 class="sitetitle"><a id="site-link" href="#/" title="Double-click to rename">Ran's Room</a><input id="site-input" type="text" maxlength="30" aria-label="Site title" hidden></h1>
         <label class="quotebox">
           <span class="sr">Your quote. Edit it any time.</span>
           <input id="quote" class="quote" type="text" data-bind="quote" maxlength="160" placeholder="Write a quote that keeps you going">
@@ -27,11 +27,12 @@
     </header>
   </div>
   <nav class="dock" aria-label="Main">
-    <a href="#/" id="nav-home"><span class="ic" aria-hidden="true">🏠</span>Home</a>
-    <a href="#/projects" id="nav-projects"><span class="ic" aria-hidden="true">🎯</span>Project</a>
-    <a href="#/books" id="nav-books"><span class="ic" aria-hidden="true">📚</span>Books</a>
-    <a href="#/notes" id="nav-notes"><span class="ic" aria-hidden="true">📝</span>Notes</a>
-    <a href="#/jar" id="nav-jar"><span class="ic" aria-hidden="true">🫙</span>Gratitude Jar</a>
+    <a href="#/" id="nav-home"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 16 5l11 10" stroke="#E07A5F" fill="#F7B6A4"/><path d="M8 14v12h16V14" fill="#FFF4E0"/><circle cx="12" cy="18" r="1.2" fill="#2F5D6B" stroke="none"/><circle cx="20" cy="18" r="1.2" fill="#2F5D6B" stroke="none"/><path d="M14.5 20.5q1.5 1.5 3 0"/><circle cx="9" cy="20" r="1.6" fill="#F7A8C0" stroke="none"/><circle cx="23" cy="20" r="1.6" fill="#F7A8C0" stroke="none"/></svg></span>Home</a>
+    <a href="#/goals" id="nav-goals"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 28V5" /><path d="M9 6c5-3 8 3 14 0v11c-6 3-9-3-14 0z" fill="#FFE7A8" stroke="#B8902F"/><circle cx="16" cy="11" r="1.2" fill="#2F5D6B" stroke="none"/><circle cx="20" cy="11" r="1.2" fill="#2F5D6B" stroke="none"/><path d="M16.5 14q1.5 1.2 3 0"/><path d="M6 28h8" stroke="#E07A5F"/></svg></span>Goals</a>
+    <a href="#/projects" id="nav-projects"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="17" r="11" fill="#BFE3EE"/><circle cx="15" cy="17" r="7" fill="#FFFFFF"/><circle cx="15" cy="17" r="3.2" fill="#F7A8C0"/><path d="M15 17 25 7"/><path d="M22 5l1 4 4 1" stroke="#E07A5F"/></svg></span>Project</a>
+    <a href="#/books" id="nav-books"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="17" width="22" height="8" rx="2.5" fill="#BFE3EE"/><rect x="7" y="9" width="19" height="8" rx="2.5" fill="#F7B6A4"/><path d="M8 25v-8M11 17V9" stroke-width="1.5"/><circle cx="14" cy="13" r="1.2" fill="#2F5D6B" stroke="none"/><circle cx="22" cy="13" r="1.2" fill="#2F5D6B" stroke="none"/><path d="M16.5 15.5q1.5 1.5 3 0"/><circle cx="11" cy="15" r="1.3" fill="#F7A8C0" stroke="none"/><circle cx="25" cy="15" r="1.3" fill="#F7A8C0" stroke="none"/></svg></span>Books</a>
+    <a href="#/notes" id="nav-notes"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6" width="18" height="21" rx="4" fill="#FFF4E0"/><path d="M12 4v5M16 4v5M20 4v5" stroke="#E07A5F"/><path d="M11 14h10M11 19h6" stroke="#9FC9D6"/><path d="M22 26l5-9 3 2-5 9-4 1z" fill="#FFE7A8"/></svg></span>Notes</a>
+    <a href="#/jar" id="nav-jar"><span class="ic"><svg class="ic" aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#2F5D6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="4" width="14" height="5" rx="2" fill="#E9D5A8"/><path d="M10 9h12c3 2 4 5 4 9v6c0 3-2 5-5 5H11c-3 0-5-2-5-5v-6c0-4 1-7 4-9z" fill="#E8F6FA"/><path d="M16 25s-5-3-5-6.5a2.8 2.8 0 0 1 5-1.7 2.8 2.8 0 0 1 5 1.7C21 22 16 25 16 25z" fill="#F7A8C0" stroke="#B8527A" stroke-width="1.5"/></svg></span>Gratitude Jar</a>
   </nav>
   <div class="wrap toastrow" role="status" aria-live="polite"><span id="toast" class="toast" hidden></span></div>
 
@@ -43,8 +44,9 @@
         <p class="muted small" id="goal-sum"></p>
         <div class="bar thin"><div id="goal-bar" style="width:0"></div></div>
         <ul class="goals" id="goals"></ul>
+        <a class="small more" id="goals-more" href="#/goals" hidden></a>
         <form class="addform" data-form="goal">
-          <label class="grow"><span class="sr">New yearly goal</span><input id="goal-new" type="text" placeholder="Add a goal for this year…" maxlength="120" required></label>
+          <label class="grow"><span class="sr">New yearly goal</span><input id="goal-new" name="gnew" type="text" placeholder="Add a goal for this year…" maxlength="120" required></label>
           <button class="btn" type="submit">Add Goal</button>
         </form>
       </section>
@@ -132,19 +134,18 @@
           <a class="btn ghost" href="#/books">Open the Bookshelf</a>
         </section>
 
-        <section class="card" aria-labelledby="jarc-h">
+        <section class="card gjar" aria-labelledby="jarc-h">
           <h2 id="jarc-h">Gratitude Jar</h2>
-          <div class="jarmini">
-            <div id="home-jar"></div>
-            <div class="grow">
+          <form class="gjgrid" data-form="jar">
+            <div class="gjleft">
+              <div id="home-jar"></div>
               <p class="muted small" id="home-jar-sum"></p>
-              <form class="stackform" data-form="jar">
-                <label><span class="sr">Gratitude message</span><input name="gmsg" type="text" maxlength="200" placeholder="Today I am grateful for…" required></label>
-                <button class="btn" type="submit">Add to the Jar</button>
-              </form>
-              <a class="btn ghost" href="#/jar">Open the Jar</a>
             </div>
-          </div>
+            <div class="gjright">
+              <label><span class="sr">Gratitude message</span><textarea name="gmsg" maxlength="200" placeholder="Today I am grateful for…" required></textarea></label>
+              <div class="gjbtns"><button class="btn" type="submit">Add to the Jar</button><a class="btn ghost" href="#/jar">Open the Jar</a></div>
+            </div>
+          </form>
         </section>
         </div>
       </div>
@@ -212,6 +213,7 @@
   <!-- ===== PROJECT ===== -->
   <div id="page-project" class="wrap" hidden></div>
   <div id="page-quests" class="wrap" hidden></div>
+  <div id="page-goals" class="wrap" hidden></div>
   <div id="page-books" class="wrap" hidden></div>
   <div id="page-book" class="wrap" hidden></div>
 
@@ -237,8 +239,8 @@
         <ul class="glist" id="glist"></ul>
       </section>
       <section class="card collection" id="collection" aria-labelledby="col-h" hidden>
-        <h2 id="col-h">Collection</h2>
-        <p class="muted small">Your full jars. Tap one to read its messages again.</p>
+        <h2 id="col-h">Collection Jar</h2>
+        <p class="muted small">Every jar you have: full ones and the one still filling, even if it is empty. Tap one to open it.</p>
         <div class="jarcards" id="jarcards"></div>
       </section>
     </div>
