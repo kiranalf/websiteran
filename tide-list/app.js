@@ -14,15 +14,16 @@
   const CATS = {
     work: { label: 'Work', pts: 10, cls: 'work' },
     personal: { label: 'Personal', pts: 6, cls: 'personal' },
-    side: { label: 'Side quest', pts: 15, cls: 'side-q' }
+    side: { label: 'Side Quest', pts: 15, cls: 'side-q' }
   };
   const RANKS = ['Tadpole', 'Shell Collector', 'Tide Walker', 'Reef Ranger', 'Wave Rider', 'Deep Diver'];
   const HABIT_XP = 3;
   const JAR_MAX = 30;
+  const BOOK_XP = 20;
   const baseXp = (cat, rating) => Math.max(1, Math.round(CATS[cat].pts * Number(rating) / 3));
   const taskXp = (t) => (t.xp != null ? t.xp : CATS[t.cat].pts);
   const stars = (n) => '★'.repeat(n || 3);
-  const RLABEL = ['Super easy', 'Easy', 'Normal', 'Hard', 'Super hard'];
+  const RLABEL = ['Lowest', 'Low', 'Normal', 'High', 'Highest'];
   const rateOpts = (cur) => RLABEL.map((l, i) => '<option value="' + (i + 1) + '"' + (i + 1 === cur ? ' selected' : '') + '>' + l + '</option>').join('');
   const projLink = (name) => '#/project/' + encodeURIComponent(name);
   const fmtDate = (k) => { const d = parse(k); return DN[d.getDay()] + ', ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear(); };
@@ -35,7 +36,8 @@
     goals: [],
     habits: [{ id: 'h1', name: 'Walk 30 minutes' }, { id: 'h2', name: 'Sleep 8 hours' }, { id: 'h3', name: 'Take medicine' }], // optional: target (days), start, xp
     habitLog: {},   // 'YYYY-MM-DD' -> [habit ids]
-    pdata: {},      // project name -> { desc, notes, due }
+    pdata: {},      // project name -> { desc, notes, due, priority }
+    books: [],      // { id, title, author, genre, pages, page, year, publisher, link, status, rating, started, finished, about, quote, color }
     notes: [],      // { id, title, body, updated }
     holidays: {},   // your own special days: 'YYYY-MM-DD' -> name
     flowers: 0,
@@ -52,7 +54,7 @@
   };
 
   // ---------- ui state (not saved) ----------
-  const U = { nwide: false, range: null, viewNo: 0, ntab: 'notes', nf: { folder: '', cat: '', tag: '', proj: '' }, jarSel: null, jarNew: null, jarView: null, evId: null, editId: null, filter: 'all', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', noteId: null, nsearch: '' };
+  const U = { nwide: false, range: null, viewNo: 0, ntab: 'notes', pcat: 'all', bexp: {}, nf: { folder: '', cat: '', tag: '', proj: '' }, jarSel: null, jarNew: null, jarView: null, evId: null, editId: null, filter: 'all', mode: 'list', sort: 'deadline', view: 'week', anchor: new Date(), toastT: null, page: 'home', proj: '', bookId: null, noteId: null, nsearch: '' };
   const todayKey = () => ymd(new Date());
 
   function toast(msg) {
@@ -105,7 +107,8 @@
     S.tasks.forEach((t) => {
       if (!t.proj) return;
       const p = projects[t.proj] || (projects[t.proj] = { name: t.proj, done: 0, total: 0 });
-      p.total++; if (t.done) p.done++;
+      p.cc = p.cc || {}; p.cc[t.cat] = (p.cc[t.cat] || 0) + 1;
+      p.total++; if (t.done) p.done++; else p.maxOpen = Math.max(p.maxOpen || 0, t.rating || 3);
     });
     Object.keys(S.pdata).forEach((n) => { if (!projects[n]) projects[n] = { name: n, done: 0, total: 0 }; });
     S.habits.forEach((h) => {
@@ -114,11 +117,12 @@
       p.total += h.target; p.done += trackerDone(h); p.tracker = true;
     });
     const list = Object.values(projects);
+    list.forEach((p) => { p.prio = (S.pdata[p.name] || {}).priority || p.maxOpen || 3; p.complete = p.total > 0 && p.done === p.total; const cc = p.cc || {}; p.cat = (S.pdata[p.name] || {}).cat || Object.keys(cc).sort((a, b) => cc[b] - cc[a])[0] || 'work'; p.due = (S.pdata[p.name] || {}).due || ''; });
     const bonus = list.filter((p) => p.total > 0 && p.done === p.total).length * 50;
     const byId = {}; S.habits.forEach((h) => { byId[h.id] = h; });
     let habitXp = 0;
     Object.keys(S.habitLog).forEach((k) => { S.habitLog[k].forEach((id) => { if (byId[id]) habitXp += hxp(byId[id]); }); });
-    let xp = bonus + S.sessions * 5 + habitXp;
+    let xp = bonus + S.sessions * 5 + habitXp + S.books.filter((b) => b.status === 'done').length * BOOK_XP;
     S.tasks.forEach((t) => { if (t.done) xp += taskXp(t); });
     return { xp, projects: list };
   }
@@ -191,9 +195,22 @@
     $('#plots').innerHTML = h;
   }
 
+  // ---------- site title ----------
+  const siteName = () => S.title || 'Tide List';
+  function renderSiteTitle() { $('#site-link').textContent = siteName(); document.title = siteName(); }
+  const siteInput = $('#site-input');
+  function endSiteEdit(saveIt) {
+    if (siteInput.hidden) return;
+    if (saveIt) { const v = siteInput.value.trim(); S.title = v && v !== 'Tide List' ? v : ''; save(); }
+    siteInput.hidden = true; $('#site-link').hidden = false; $('#site-edit').hidden = false; renderSiteTitle(); if (saveIt) $('#site-edit').focus();
+  }
+  $('#site-edit').addEventListener('click', () => { siteInput.value = siteName(); $('#site-link').hidden = true; $('#site-edit').hidden = true; siteInput.hidden = false; siteInput.focus(); siteInput.select(); });
+  siteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); endSiteEdit(true); } else if (e.key === 'Escape') endSiteEdit(false); });
+  siteInput.addEventListener('blur', () => endSiteEdit(true));
+
   // ---------- goals + quote ----------
   function renderGoals() {
-    $('#goal-year').textContent = new Date().getFullYear();
+    if (document.activeElement !== $('#goal-year')) $('#goal-year').value = S.goalYear || new Date().getFullYear();
     const done = S.goals.filter((g) => g.done).length;
     $('#goal-sum').textContent = S.goals.length ? done + ' of ' + S.goals.length + ' goals reached. Edit any goal by typing in it.' : 'No goals yet. What do you want to reach this year?';
     $('#goal-bar').style.width = (S.goals.length ? Math.round(done / S.goals.length * 100) : 0) + '%';
@@ -231,19 +248,190 @@
   }
 
   // ---------- project quests ----------
+  const byPrio = (a, b) => (b.prio - a.prio) || (a.due || '9999').localeCompare(b.due || '9999') || a.name.localeCompare(b.name);
+  function questBar(p) {
+    return '<div class="bar"><div style="width:' + (p.total ? Math.round(p.done / p.total * 100) : 0) + '%;background:' + (p.complete ? '#E07A5F' : '#2F7A94') + '"></div></div>';
+  }
   function renderQuests() {
     const { projects } = stats();
-    $('#quests').innerHTML = projects.length ? projects.map((p) => {
-      const full = p.total > 0 && p.done === p.total;
-      return '<div class="quest"><div class="quest-top"><a href="' + projLink(p.name) + '">' + esc(p.name) + '</a><span>' + (full ? 'Complete +50 XP' : p.total ? p.done + ' / ' + p.total : 'No tasks') + '</span></div>' +
-        '<div class="bar"><div style="width:' + (p.total ? Math.round(p.done / p.total * 100) : 0) + '%;background:' + (full ? '#E07A5F' : '#2F7A94') + '"></div></div></div>';
-    }).join('') : '<p class="muted small">Give tasks a project name to start a quest.</p>';
+    const active = projects.filter((p) => !p.complete).sort(byPrio);
+    const doneN = projects.length - active.length;
+    $('#quests').innerHTML = active.length ? active.slice(0, 3).map((p) =>
+      '<div class="quest"><div class="quest-top"><a href="' + projLink(p.name) + '">' + esc(p.name) + '</a><span>' + (p.total ? p.done + ' / ' + p.total : 'No tasks') + ' <span class="stars" title="Priority: ' + RLABEL[p.prio - 1] + '">' + stars(p.prio) + '</span></span></div>' + questBar(p) + '</div>'
+    ).join('') : '<p class="muted small">' + (projects.length ? 'All Projects are complete. 🏆' : 'Give tasks a project name to start a quest.') + '</p>';
+    $('#quest-more').innerHTML = projects.length > Math.min(3, active.length) ? '<a href="#/projects">See All ' + projects.length + ' project' + (projects.length === 1 ? '' : 's') + (doneN ? ' · ' + doneN + ' 🏆 completed' : '') + ' →</a>' : '';
     $('#projects').innerHTML = projects.map((p) => '<option value="' + esc(p.name) + '">').join('');
+  }
+
+  const trophySvg = () => '<svg class="trophy" viewBox="0 0 48 52" aria-hidden="true"><path d="M14 6h20v14a10 10 0 0 1-20 0z" fill="#F7C948" stroke="#B8902F" stroke-width="2" stroke-linejoin="round"/><path d="M14 10H6c0 8 3 12 9 13M34 10h8c0 8-3 12-9 13" fill="none" stroke="#B8902F" stroke-width="2.5" stroke-linecap="round"/><path d="M24 30v8M16 46h16l-2-8H18z" fill="#F7C948" stroke="#B8902F" stroke-width="2" stroke-linejoin="round"/><path d="M19 10v8" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".7"/><circle cx="21" cy="20" r="1.3" fill="#17414F"/><circle cx="27" cy="20" r="1.3" fill="#17414F"/><path d="M22 23q2 2 4 0" fill="none" stroke="#17414F" stroke-width="1.2" stroke-linecap="round"/></svg>';
+  const newProjForm = () => '<form class="addform" data-form="newproj"><label class="grow"><span class="sr">New project name</span><input name="pname" type="text" placeholder="New project…" maxlength="40" required></label>' +
+    '<label><span class="sr">Project type</span><select name="pcat"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side Quest</option></select></label>' +
+    '<label class="numin"><span class="sr">Daily tracker days (optional)</span><input name="pdays" type="number" min="0" max="365" placeholder="Days" title="Optional daily tracker, e.g. 30 days"></label><button class="btn" type="submit">Create</button></form>';
+
+  function renderQuestsPage() {
+    const { projects } = stats();
+    const f = U.pcat;
+    const done = projects.filter((p) => p.complete).sort((a, b) => a.name.localeCompare(b.name));
+    const card = (p) => '<a class="qcard' + (p.complete ? ' won' : '') + '" href="' + projLink(p.name) + '">' + (p.complete ? trophySvg() : '') +
+      '<b>' + esc(p.name) + '</b><span class="stars" title="Priority: ' + RLABEL[p.prio - 1] + '">' + stars(p.prio) + '</span>' + questBar(p) +
+      '<small>' + (p.complete ? 'Complete · +50 XP' : p.total ? p.done + ' of ' + p.total + ' steps' : 'No steps yet') + (p.due ? ' · due ' + fmtDate(p.due) : '') + '</small></a>';
+    const pills = [['all', 'All']].concat(['work', 'personal', 'side'].map((k) => [k, CATS[k].label])).map((x) => '<button class="pill" type="button" data-act="pfilter" data-v="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + '</button>').join('');
+    const sections = ['work', 'personal', 'side'].filter((k) => f === 'all' || f === k).map((k) => {
+      const list = projects.filter((p) => p.cat === k).sort((a, b) => (a.complete - b.complete) || byPrio(a, b));
+      return '<section class="psec"><h3 class="gh ' + CATS[k].cls + 'h">' + CATS[k].label + ' · ' + list.length + '</h3>' + (list.length ? '<div class="qgrid">' + list.map(card).join('') + '</div>' : '<p class="empty">No ' + CATS[k].label + ' projects yet.</p>') + '</section>';
+    }).join('');
+    $('#page-quests').innerHTML =
+      '<div class="card"><h2>Projects</h2><p class="muted small">' + projects.length + ' project' + (projects.length === 1 ? '' : 's') + ' · ' + done.length + ' completed. Finish every step of a project to win a trophy and +50 XP.</p>' +
+      '<div class="cabinet" aria-label="Trophy cabinet">' + (done.length ? done.map((p) => '<a class="tro" href="' + projLink(p.name) + '">' + trophySvg() + '<small>' + esc(p.name) + '</small></a>').join('') : '<p class="muted small">No trophies yet. Complete a project to place the first one here.</p>') + '</div>' +
+      '<div class="chips" role="group" aria-label="Project type">' + pills + '</div>' + sections +
+      '<div style="margin-top:22px"><h3 class="gh">New Project</h3>' + newProjForm() + '</div></div>';
+  }
+
+  // ---------- books ----------
+  const BSTAT = { reading: 'Reading', want: 'Want to Read', paused: 'Paused', done: 'Finished' };
+  const SPINES = [['#E07A5F', '#fff'], ['#2F7A94', '#fff'], ['#F2C14E', '#3A2A05'], ['#8FC9A9', '#0F3A26'], ['#B79BE0', '#2A1550'], ['#F4A6C0', '#5A1233'], ['#17414F', '#fff'], ['#BFE3EE', '#17414F']];
+  const bookById = (id) => S.books.find((b) => b.id === Number(id));
+  const coverSrc = (b) => (b.cover && /^(https:\/\/|data:image\/)/.test(b.cover) ? b.cover : '');
+  const isbnNorm = (raw) => (raw || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+  const plain = (html) => new DOMParser().parseFromString('<body>' + (html || ''), 'text/html').body.textContent.trim();
+
+  // looks a book up by ISBN on the internet (Google Books, then Open Library). Only the ISBN is sent.
+  async function fetchIsbn(raw) {
+    const isbn = isbnNorm(raw);
+    if (isbn.length !== 10 && isbn.length !== 13) { const e = new Error('bad'); e.code = 'bad'; throw e; }
+    const meta = { isbn: isbn }; let reached = false;
+    try {
+      const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn, { signal: ctl.signal });
+      if (r.ok) {
+        reached = true; const j = await r.json(); const v = j.items && j.items[0] && j.items[0].volumeInfo;
+        if (v) {
+          meta.title = v.title + (v.subtitle ? ': ' + v.subtitle : ''); meta.author = (v.authors || []).join(', '); meta.pages = v.pageCount || 0;
+          meta.genre = (v.categories || []).join(', '); meta.publisher = v.publisher || ''; meta.year = parseInt(v.publishedDate, 10) || 0; meta.about = plain(v.description);
+          meta.cover = ((v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || '').replace(/^http:/, 'https:');
+        }
+      }
+    } catch (e) { /* try the next source */ }
+    if (!meta.title) {
+      try {
+        const r = await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn + '&format=json&jscmd=data');
+        if (r.ok) {
+          reached = true; const j = await r.json(); const v = j['ISBN:' + isbn];
+          if (v) {
+            meta.title = v.title + (v.subtitle ? ': ' + v.subtitle : ''); meta.author = (v.authors || []).map((a) => a.name).join(', '); meta.pages = v.number_of_pages || 0;
+            meta.genre = (v.subjects || []).slice(0, 2).map((x) => x.name).join(', '); meta.publisher = ((v.publishers || [])[0] || {}).name || ''; meta.year = parseInt(v.publish_date, 10) || 0;
+            meta.cover = (v.cover && (v.cover.medium || v.cover.large)) || '';
+          }
+        }
+      } catch (e) { /* offline */ }
+    }
+    if (meta.title && !meta.cover) meta.cover = 'https://covers.openlibrary.org/b/isbn/' + isbn + '-M.jpg?default=false';
+    if (!meta.title) { const e = new Error(reached ? 'none' : 'net'); e.code = reached ? 'none' : 'net'; throw e; }
+    return meta;
+  }
+  const isbnError = (e) => e.code === 'bad' ? 'Enter a 10 or 13 digit ISBN.' : e.code === 'none' ? 'No Book found for this ISBN. You can fill the form by hand.' : 'Could not reach the book database. Check your internet connection.';
+  const bW = (b) => Math.round(26 + Math.min(Math.max(b.pages || 200, 60), 700) / 700 * 22);
+  const bH = (b) => Math.round(84 + Math.min(Math.max(b.pages || 200, 60), 700) / 700 * 40 + (b.id % 3) * 4);
+
+  function shelfSvg(books, maxRows, minRows) {
+    const RH = 150; const rows = [[]]; let x = 0;
+    books.forEach((b) => { const w = bW(b); if (x + w > 400 && rows[rows.length - 1].length) { rows.push([]); x = 0; } rows[rows.length - 1].push(b); x += w + 3; });
+    const shown = rows.slice(0, maxRows); const hidden = books.length - shown.reduce((n, r) => n + r.length, 0);
+    while (shown.length < minRows) shown.push([]);
+    const H = shown.length * RH + 28;
+    let g = '<rect x="6" y="6" width="508" height="' + (H - 8) + '" rx="10" fill="#E9D3B4" stroke="#A37A4B" stroke-width="4"/><rect x="16" y="14" width="488" height="' + (H - 24) + '" fill="#F6E8D0"/>';
+    shown.forEach((row, i) => {
+      const base = 14 + (i + 1) * RH - 14; let bx = 34;
+      row.forEach((b) => {
+        const w = bW(b); const hh = bH(b); const c = SPINES[(b.color || 0) % SPINES.length];
+        const max = Math.max(4, Math.floor((hh - 26) / 6.4)); const t = b.title.length > max ? b.title.slice(0, max - 1) + '…' : b.title;
+        g += '<a class="bk" href="#/book/' + b.id + '" aria-label="' + esc(b.title) + (b.author ? ' by ' + esc(b.author) : '') + ', ' + BSTAT[b.status] + '"><g opacity="' + (b.status === 'want' ? '.62' : '1') + '">' +
+          '<rect x="' + bx + '" y="' + (base - hh) + '" width="' + w + '" height="' + hh + '" rx="3" fill="' + c[0] + '" stroke="rgba(23,65,79,.45)" stroke-width="1.5"/>' +
+          '<rect x="' + bx + '" y="' + (base - hh + 7) + '" width="' + w + '" height="2.5" fill="rgba(255,255,255,.55)"/><rect x="' + bx + '" y="' + (base - 11) + '" width="' + w + '" height="2.5" fill="rgba(255,255,255,.55)"/>' +
+          '<text transform="translate(' + (bx + w / 2 + 4) + ' ' + (base - 16) + ') rotate(-90)" font-size="11.5" font-family="DM Sans,sans-serif" font-weight="700" fill="' + c[1] + '">' + esc(t) + '</text>' +
+          (b.status === 'reading' ? '<path d="M' + (bx + w - 9) + ' ' + (base - hh) + 'v14l4-3 4 3v-14z" fill="#E5533D" stroke="#8A3C22" stroke-width="1"/>' : '') +
+          (b.status === 'paused' ? '<g fill="#5C727B" stroke="#17414F" stroke-width="1"><rect x="' + (bx + w / 2 - 6) + '" y="' + (base - hh - 10) + '" width="4" height="9" rx="1"/><rect x="' + (bx + w / 2 + 2) + '" y="' + (base - hh - 10) + '" width="4" height="9" rx="1"/></g>' : '') + (b.status === 'done' ? '<polygon transform="translate(' + (bx + w / 2) + ' ' + (base - hh - 7) + ') scale(.42)" points="0,-9 3,-3 9,-3 4,1 6,8 0,4 -6,8 -4,1 -9,-3 -3,-3" fill="#F7C948" stroke="#B8902F" stroke-width="2"/>' : '') + '</g></a>';
+        bx += w + 3;
+      });
+      g += '<rect x="14" y="' + base + '" width="492" height="14" rx="3" fill="#B98B58" stroke="#8A6236" stroke-width="2"/>';
+      if (i === 0) g += '<g transform="translate(458 ' + base + ')"><path d="M-14 0h28l-4-24h-20z" fill="#E07A5F" stroke="#8A3C22" stroke-width="2" stroke-linejoin="round"/><path d="M0 -24c-18 -4 -16 -26 0 -30c16 4 18 26 0 30zM0 -24c-9 -10 -10 -20 -2 -28" fill="#8FC9A9" stroke="#3F8C7C" stroke-width="2" stroke-linejoin="round"/></g>';
+    });
+    return { svg: '<svg class="shelf" viewBox="0 0 520 ' + H + '" role="group" aria-label="Bookshelf with ' + books.length + ' book' + (books.length === 1 ? '' : 's') + '">' + g + '</svg>', hidden: hidden };
+  }
+  const bookCounts = () => ({ reading: S.books.filter((b) => b.status === 'reading').length, done: S.books.filter((b) => b.status === 'done').length, want: S.books.filter((b) => b.status === 'want').length, paused: S.books.filter((b) => b.status === 'paused').length });
+  const SORTK = { reading: 0, want: 1, paused: 2, done: 3 };
+  const shelfOrder = () => S.books.slice().sort((a, b) => (SORTK[a.status] - SORTK[b.status]) || a.id - b.id);
+
+  function renderHomeShelf() {
+    const c = bookCounts();
+    $('#bookc-sum').textContent = S.books.length ? c.reading + ' reading · ' + c.want + ' to read · ' + c.paused + ' paused · ' + c.done + ' finished (+' + BOOK_XP + ' XP each). Tap a book to open it.' : 'Your shelf is empty. Add the first book you read or want to read.';
+    const r = shelfSvg(shelfOrder(), 2, 2);
+    $('#home-shelf').innerHTML = r.svg + (r.hidden ? '<p class="small muted">+' + r.hidden + ' more on the full shelf.</p>' : '');
+  }
+
+  const BOOK_SHOW = 3;
+  function renderBooksPage() {
+    const c = bookCounts(); const r = shelfSvg(shelfOrder(), 99, 3);
+    const row = (b) => '<li>' + (coverSrc(b) ? '<img class="cover thumb" src="' + esc(coverSrc(b)) + '" alt="">' : '') + '<a href="#/book/' + b.id + '"><b>' + esc(b.title) + '</b><small>' + esc(b.author || 'Unknown author') + '</small></a><span class="stars" aria-label="' + (b.rating || 0) + ' of 5 stars">' + (b.rating ? stars(b.rating) : '') + '</span>' +
+      (b.status === 'reading' && b.pages ? '<small class="muted">p. ' + (b.page || 0) + '/' + b.pages + '</small>' : '') + '</li>';
+    const grp = (k) => {
+      const l = S.books.filter((b) => b.status === k); const open = !!U.bexp[k]; const shown = open ? l : l.slice(0, BOOK_SHOW);
+      return '<div class="group"><h3 class="gh">' + BSTAT[k] + ' · ' + l.length + '</h3>' + (l.length ? '<ul class="blist">' + shown.map(row).join('') + '</ul>' : '<p class="small muted">Nothing here yet.</p>') +
+        (l.length > BOOK_SHOW ? '<button type="button" class="linkbtn" data-act="bkmore" data-v="' + k + '" aria-expanded="' + open + '">' + (open ? 'See Less' : 'See More (' + (l.length - BOOK_SHOW) + ')') + '</button>' : '') + '</div>';
+    };
+    $('#page-books').innerHTML = '<div class="booksgrid"><div class="card"><h2>Bookshelf</h2><p class="muted small">' + S.books.length + ' book' + (S.books.length === 1 ? '' : 's') + ' · ' + c.reading + ' reading · ' + c.paused + ' paused · ' + c.done + ' finished. A coral ribbon marks what you are reading, grey bars mark a paused book, a star marks a finished book, and faded spines are still on your wish list. Tap a book to open its page.</p><div class="shelfwrap">' + r.svg + '</div></div>' +
+      '<div class="card"><h2>Add a Book</h2><form class="stackform" data-form="book">' +
+      '<div class="isbnrow"><label class="grow"><span class="fl">ISBN (Optional)</span><input name="bisbn" type="text" inputmode="numeric" maxlength="20" placeholder="e.g. 9780735211292"></label><button type="button" class="btn ghost" data-act="isbnfind">Look Up</button></div>' +
+      '<p class="small muted" id="isbn-msg-add" role="status">Type an ISBN and press Look Up to fill in the title, author, pages and cover from the internet.</p>' +
+      '<label><span class="fl">Title</span><input name="btitle" type="text" maxlength="120" required placeholder="Book title"></label>' +
+      '<label><span class="fl">Author</span><input name="bauthor" type="text" maxlength="80" placeholder="Author"></label>' +
+      '<div class="row wrapc"><label class="numin"><span class="fl">Pages</span><input name="bpages" type="number" min="0" max="5000" placeholder="e.g. 320"></label>' +
+      '<label class="grow"><span class="fl">Status</span><select name="bstatus">' + Object.keys(BSTAT).map((k) => '<option value="' + k + '"' + (k === 'want' ? ' selected' : '') + '>' + (k === 'reading' ? 'Reading Now' : BSTAT[k]) + '</option>').join('') + '</select></label></div>' +
+      '<button class="btn" type="submit">Put on the Shelf</button></form></div></div>' +
+      '<div class="card booklists"><h2>My Books</h2><div class="bgroups">' + ['reading', 'want', 'paused', 'done'].map(grp).join('') + '</div></div>';
+  }
+
+  function bookProgHtml(b) {
+    const pct = b.status === 'done' ? 100 : (b.pages ? Math.min(100, Math.round((b.page || 0) / b.pages * 100)) : 0);
+    return '<div class="bar"><div style="width:' + pct + '%;background:' + (b.status === 'done' ? '#E07A5F' : '#2F7A94') + '"></div></div><p class="small muted">' + (b.status === 'done' ? 'Finished' + (b.finished ? ' on ' + fmtDate(b.finished) : '') + ' · +' + BOOK_XP + ' XP earned' : b.pages ? 'Page ' + (b.page || 0) + ' of ' + b.pages + ' (' + pct + '%)' : 'Add the number of pages to see your progress.') + '</p>';
+  }
+
+  function renderBook() {
+    const b = bookById(U.bookId);
+    if (!b) { $('#page-book').innerHTML = '<div class="card"><h2>Book Not Found</h2><p><a href="#/books">Go to the bookshelf</a></p></div>'; return; }
+    const bind = (f, type, extra) => 'data-bind="bk" data-f="' + f + '" type="' + type + '" value="' + esc(b[f] == null ? '' : b[f]) + '" ' + (extra || '');
+    const fld = (label, f, type, extra) => '<label class="small muted">' + label + '<input ' + bind(f, type, extra) + '></label>';
+    const notes = S.notes.filter((n) => n.book === b.id);
+    const c = SPINES[(b.color || 0) % SPINES.length];
+    $('#page-book').innerHTML = '<div class="card book">' +
+      '<div class="bkhead"><div class="coverbox">' + (coverSrc(b) ? '<img class="cover" src="' + esc(coverSrc(b)) + '" alt="Cover of ' + esc(b.title) + '">' : '<div class="spine" style="background:' + c[0] + ';color:' + c[1] + '" aria-hidden="true"><span>' + esc(b.title.slice(0, 14)) + '</span></div>') +
+      '<label class="btn ghost filebtn">' + (coverSrc(b) ? 'Change cover' : 'Upload cover') + '<input type="file" accept="image/*" data-bind="bkcover"></label>' + (b.cover ? '<button type="button" class="linkbtn" data-act="bkcoverdel">Remove cover</button>' : '') + '</div>' +
+      '<div class="grow"><p class="gh">Book</p><label class="sr" for="bk-title">Title</label><input id="bk-title" class="ptitle-in" ' + bind('title', 'text', 'maxlength="120"') + '>' +
+      '<div class="swatches" role="group" aria-label="Spine colour">' + SPINES.map((s2, i) => '<button type="button" class="sw" data-act="bkcolor" data-v="' + i + '" style="background:' + s2[0] + '" aria-pressed="' + ((b.color || 0) === i) + '" aria-label="Colour ' + (i + 1) + '"></button>').join('') + '</div></div></div>' +
+      '<div class="bkprog" id="bk-prog">' + bookProgHtml(b) + '</div>' +
+      '<div class="rate" role="group" aria-label="Your rating"><span class="small muted">Your rating</span>' + [1, 2, 3, 4, 5].map((n) => '<button type="button" class="star' + (n <= (b.rating || 0) ? ' on' : '') + '" data-act="bkrate" data-v="' + n + '" aria-pressed="' + (n <= (b.rating || 0)) + '" aria-label="' + n + ' star' + (n === 1 ? '' : 's') + '">★</button>').join('') +
+      (b.rating ? '<button type="button" class="linkbtn" data-act="bkrate" data-v="0">Clear</button>' : '') + '</div>' +
+      '<div class="pgrid"><div>' +
+        '<h3 class="gh">Book Info</h3><div class="isbnrow"><label class="small muted grow">ISBN<input ' + bind('isbn', 'text', 'inputmode="numeric" maxlength="20" placeholder="e.g. 9780735211292"') + '></label><button type="button" class="btn ghost" data-act="bkfill">Fill from internet</button></div><p class="small muted" id="isbn-msg-bk" role="status"></p><div class="bkgrid">' +
+        fld('Author', 'author', 'text', 'maxlength="80"') + fld('Genre', 'genre', 'text', 'maxlength="40"') + fld('Pages', 'pages', 'number', 'min="0" max="5000"') + fld('Current page', 'page', 'number', 'min="0" max="5000"') +
+        fld('Year', 'year', 'number', 'min="0" max="2100"') + fld('Publisher', 'publisher', 'text', 'maxlength="60"') +
+        '<label class="small muted">Status<select data-bind="bk" data-f="status">' + Object.keys(BSTAT).map((k) => '<option value="' + k + '"' + (b.status === k ? ' selected' : '') + '>' + BSTAT[k] + '</option>').join('') + '</select></label>' +
+        fld('Started', 'started', 'date') + fld('Finished', 'finished', 'date') + '</div>' +
+        '<label class="small muted">Link (shop, Goodreads, PDF in Drive…)<input ' + bind('link', 'text', 'maxlength="300" placeholder="https://"') + '></label>' +
+        (normUrl(b.link) ? '<p class="small"><a href="' + esc(normUrl(b.link)) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a></p>' : '') +
+        '<label class="small muted">About this book<textarea data-bind="bk" data-f="about" rows="4" placeholder="What is it about? Why do you want to read it?">' + esc(b.about || '') + '</textarea></label>' +
+        '<label class="small muted">Favourite quote<textarea data-bind="bk" data-f="quote" rows="3" placeholder="A line you want to remember">' + esc(b.quote || '') + '</textarea></label>' +
+      '</div><div>' +
+        '<h3 class="gh">Notes About This Book</h3>' +
+        (notes.length ? '<ul class="plist">' + notes.map((n) => '<li><button class="linkbtn" type="button" data-act="gonote" data-id="' + n.id + '">' + esc(n.title || 'Untitled') + '</button></li>').join('') + '</ul>' : '<p class="small muted">No notes yet. They live in the Notes tab too, filed in the Books folder.</p>') +
+        '<button class="btn" type="button" data-act="bknewnote">New Note for This Book</button>' +
+      '</div></div>' +
+      '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="bkdel">Remove Book</button></div></div>';
   }
 
   // ---------- tasks ----------
   function dueLabel(due) {
-    if (!due) return 'No date';
+    if (!due) return 'No Date';
     const n = diffDays(due, todayKey());
     if (n === 0) return 'Today'; if (n === 1) return 'Tomorrow'; if (n === -1) return 'Yesterday';
     const d = parse(due); return DN[d.getDay()] + ', ' + MN[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
@@ -255,9 +443,9 @@
     return '<li class="task editing"><form class="tedit" data-form="tedit" data-id="' + t.id + '">' +
       '<label class="grow"><span class="sr">Title</span><input name="title" type="text" value="' + esc(t.title) + '" maxlength="140" required></label>' +
       '<label><span class="fl">Category</span><select name="cat" data-xpsync="1">' + opts(t.cat) + '</select></label>' +
-      '<label><span class="fl">Difficulty</span><select name="rate" data-xpsync="1">' + ro + '</select></label>' +
-      '<label class="xpin"><span class="fl">XP points</span><input name="xp" type="number" min="0" max="500" value="' + taskXp(t) + '" aria-label="XP"></label>' +
-      '<label><span class="fl">Due date</span><input name="due" type="date" value="' + esc(t.due || '') + '"></label>' +
+      '<label><span class="fl">Priority</span><select name="rate" data-xpsync="1">' + ro + '</select></label>' +
+      '<label class="xpin"><span class="fl">XP Points</span><input name="xp" type="number" min="0" max="500" value="' + taskXp(t) + '" aria-label="XP"></label>' +
+      '<label><span class="fl">Due Date</span><input name="due" type="date" value="' + esc(t.due || '') + '"></label>' +
       '<button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-act="tcancel">Cancel</button></form></li>';
   }
 
@@ -267,36 +455,53 @@
     return '<li class="task' + (t.done ? ' done' : '') + '">' +
       '<input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? ' checked' : '') + ' aria-label="Mark done: ' + esc(t.title) + '">' +
       '<span class="t-main"><span class="t-title">' + esc(t.title) + '</span><span class="t-meta">' + (t.proj ? '<a href="' + projLink(t.proj) + '">' + esc(t.proj) + '</a> · ' : '') + dueLabel(t.due) + '</span></span>' +
-      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="stars" role="img" aria-label="Rating ' + (t.rating || 3) + ' of 5" title="' + RLABEL[(t.rating || 3) - 1] + ' (' + (t.rating || 3) + ' of 5)">' + stars(t.rating) + '</span><span class="xp">+' + taskXp(t) + ' XP</span>' +
+      '<span class="tag ' + c.cls + '">' + c.label + '</span><span class="stars" role="img" aria-label="Priority ' + (t.rating || 3) + ' of 5" title="' + RLABEL[(t.rating || 3) - 1] + ' (' + (t.rating || 3) + ' of 5)">' + stars(t.rating) + '</span><span class="xp">+' + taskXp(t) + ' XP</span>' +
       '<button class="edit" type="button" data-act="tedit" data-id="' + t.id + '" aria-label="Edit ' + esc(t.title) + '">✎</button>' +
       '<button class="del" type="button" data-act="del" data-id="' + t.id + '" aria-label="Delete ' + esc(t.title) + '">×</button></li>';
   }
 
   function renderTasks() {
-    const chips = [['all', 'All'], ['work', 'Work'], ['personal', 'Personal'], ['side', 'Side quest']];
+    const chips = [['all', 'All'], ['work', 'Work'], ['personal', 'Personal'], ['side', 'Side Quest']];
     $('#chips').innerHTML = chips.map((c) => '<button class="pill" type="button" data-act="filter" data-v="' + c[0] + '" aria-pressed="' + (U.filter === c[0]) + '">' + c[1] + '</button>').join('');
+    $('#v-list').setAttribute('aria-pressed', String(U.mode === 'list'));
+    $('#v-week').setAttribute('aria-pressed', String(U.mode === 'cal' && U.view === 'week'));
+    $('#v-month').setAttribute('aria-pressed', String(U.mode === 'cal' && U.view === 'month'));
+    $('#list-pane').hidden = U.mode !== 'list'; $('#cal-pane').hidden = U.mode !== 'cal';
+    $('#tasks-card').closest('.cols').classList.toggle('calmode', U.mode === 'cal');
+    $('#s-deadline').setAttribute('aria-pressed', String(U.sort === 'deadline')); $('#s-priority').setAttribute('aria-pressed', String(U.sort === 'priority'));
     const t0 = todayKey();
     const shown = S.tasks.filter((t) => U.filter === 'all' || t.cat === U.filter);
     const open = shown.filter((t) => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-    const done = shown.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 10);
-    const defs = [
-      ['Overdue', (t) => t.due && diffDays(t.due, t0) < 0, 'over'],
-      ['Today', (t) => t.due && diffDays(t.due, t0) === 0],
-      ['Tomorrow', (t) => t.due && diffDays(t.due, t0) === 1],
-      ['This week', (t) => t.due && diffDays(t.due, t0) >= 2 && diffDays(t.due, t0) <= 6],
-      ['Later', (t) => t.due && diffDays(t.due, t0) >= 7],
-      ['No date', (t) => !t.due]
-    ];
+    const hidden = shown.length - open.length;
+    const defs = U.sort === 'priority'
+      ? [5, 4, 3, 2, 1].map((r) => ['Priority: ' + RLABEL[r - 1] + ' ' + stars(r), (t) => (t.rating || 3) === r])
+      : [
+        ['Overdue', (t) => t.due && diffDays(t.due, t0) < 0, 'over'],
+        ['Today', (t) => t.due && diffDays(t.due, t0) === 0],
+        ['Tomorrow', (t) => t.due && diffDays(t.due, t0) === 1],
+        ['This Week', (t) => t.due && diffDays(t.due, t0) >= 2 && diffDays(t.due, t0) <= 6],
+        ['Later', (t) => t.due && diffDays(t.due, t0) >= 7],
+        ['No Date', (t) => !t.due]
+      ];
     let html = '';
     defs.forEach((g) => {
       const ts = open.filter(g[1]);
       if (ts.length) html += '<div class="group"><h3 class="gh ' + (g[2] || '') + '">' + g[0] + ' · ' + ts.length + '</h3><ul class="list" style="list-style:none;margin:0;padding:0">' + ts.map(taskRow).join('') + '</ul></div>';
     });
-    if (done.length) html += '<div class="group"><h3 class="gh">Done · ' + done.length + '</h3><ul class="list" style="list-style:none;margin:0;padding:0">' + done.map(taskRow).join('') + '</ul></div>';
-    $('#groups').innerHTML = html || '<p class="empty">No tasks yet. Add your first one below.</p>';
+    if (!html) html = '<p class="empty">' + (hidden ? 'Everything here is done. 🎉' : 'No tasks yet. Add your first one below.') + '</p>';
+    if (hidden) html += '<p class="muted small">' + hidden + ' finished task' + (hidden === 1 ? ' is' : 's are') + ' hidden here. See them in the Week or Month view.</p>';
+    $('#groups').innerHTML = html;
   }
 
   // ---------- project sub-page ----------
+  function renameProject(oldN, newN) {
+    S.tasks.forEach((t) => { if (t.proj === oldN) t.proj = newN; });
+    S.pdata[newN] = S.pdata[oldN] || {}; delete S.pdata[oldN];
+    S.habits.forEach((hb) => { if (hb.name === oldN) hb.name = newN; });
+    S.notes.forEach((n) => { if (n.proj === oldN) n.proj = newN; });
+    U.proj = newN; save();
+  }
+
   function renderProject() {
     const name = U.proj;
     const pd = S.pdata[name] || {};
@@ -314,49 +519,52 @@
         const d = addDays(parse(hb.start), i); const k = ymd(d); const on = logged(k, hb.id);
         cells += '<button class="tday" type="button" data-act="habit" data-id="' + hb.id + '" data-k="' + k + '" aria-pressed="' + on + '"' + (k > tk ? ' disabled' : '') + ' aria-label="Day ' + (i + 1) + ', ' + DN[d.getDay()] + ' ' + d.getDate() + ' ' + MN[d.getMonth()].slice(0, 3) + '"><small>Day</small><b>' + (i + 1) + '</b></button>';
       }
-      track = '<div class="trackbox"><h3 class="gh">Daily tracker · ' + trackerDone(hb) + ' of ' + hb.target + ' days · +' + hxp(hb) + ' XP per day</h3><div class="tgrid">' + cells + '</div>' +
+      track = '<div class="trackbox"><h3 class="gh">Daily Tracker · ' + trackerDone(hb) + ' of ' + hb.target + ' days · +' + hxp(hb) + ' XP per day</h3><div class="tgrid">' + cells + '</div>' +
         '<div class="row wrapc"><label class="small muted">Start date<input type="date" data-change="hstart" value="' + esc(hb.start) + '"></label>' +
         '<label class="small muted">Days<input type="number" min="1" max="365" data-change="hdays" value="' + hb.target + '"></label>' +
-        '<button class="btn ghost" type="button" data-act="trackdel">Remove tracker</button></div></div>';
+        '<button class="btn ghost" type="button" data-act="trackdel">Remove Tracker</button></div></div>';
     } else {
-      track = '<form class="trackbox" data-form="ptrack"><h3 class="gh">Daily tracker</h3><p class="small muted">Turn this project into a daily challenge, like a 30-day walking streak. A box appears for each day.</p>' +
+      track = '<form class="trackbox" data-form="ptrack"><h3 class="gh">Daily Tracker</h3><p class="small muted">Turn this project into a daily challenge, like a 30-day walking streak. A box appears for each day.</p>' +
         '<div class="row wrapc"><label class="numin"><span class="fl">Days</span><input id="ptr-days" type="number" min="1" max="365" value="30" aria-label="Days"></label>' +
-        '<label class="numin"><span class="fl">XP per day</span><input id="ptr-xp" type="number" min="0" max="100" value="3" aria-label="XP per day"></label>' +
-        '<button class="btn" type="submit">Start tracker</button></div></form>';
+        '<label class="numin"><span class="fl">XP per Day</span><input id="ptr-xp" type="number" min="0" max="100" value="3" aria-label="XP per day"></label>' +
+        '<button class="btn" type="submit">Start Tracker</button></div></form>';
     }
     const left = pd.due ? diffDays(pd.due, todayKey()) : null;
     const dueNote = left === null ? '' : left < 0 ? 'Past deadline by ' + (-left) + ' day' + (left === -1 ? '' : 's') : left === 0 ? 'Due today' : left + ' day' + (left === 1 ? '' : 's') + ' left';
     $('#page-project').innerHTML =
       
       '<div class="card proj">' +
-        '<p class="gh">Project quest</p>' +
-        '<h2 class="ptitle">' + esc(name) + '</h2>' +
+        '<p class="gh">Project Quest</p>' +
+        '<label class="sr" for="p-name">Project name</label><input id="p-name" class="ptitle-in" type="text" data-bind="pname" value="' + esc(name) + '" maxlength="40">' +
+        '<p class="small muted">Tap the name to rename this project.</p>' +
         '<div class="bar"><div style="width:' + (ptotal ? Math.round(pdone / ptotal * 100) : 0) + '%;background:' + (pfull ? '#E07A5F' : '#2F7A94') + '"></div></div>' +
         '<p class="small muted">' + (ptotal ? pdone + ' of ' + ptotal + ' steps done' + (hb && hb.target ? ' (tasks + tracker days)' : '') + (pfull ? ' · quest complete, +50 XP earned' : ' · finish all of them for +50 XP') : 'No steps yet. Add a task or start a tracker.') + '</p>' + track +
         '<div class="pgrid">' +
           '<div>' +
+            '<label class="small muted">Type<select data-bind="pcat">' + ['work', 'personal', 'side'].map((k) => '<option value="' + k + '"' + (k === (stats().projects.find((p) => p.name === name) || {}).cat ? ' selected' : '') + '>' + CATS[k].label + '</option>').join('') + '</select></label>' +
+            '<label class="small muted">Priority<select data-bind="ppri"><option value="0">Auto (highest open task)</option>' + RLABEL.map((l, i) => '<option value="' + (i + 1) + '"' + (pd.priority === i + 1 ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
             '<label class="small muted">Deadline<input type="date" data-bind="pdue" value="' + esc(pd.due || '') + '"></label>' +
             '<p class="small ' + (left !== null && left < 0 ? 'over' : 'muted') + '">' + dueNote + '</p>' +
             '<label class="small muted">What is this project about?<textarea data-bind="pdesc" rows="4" placeholder="Goal, scope, why it matters…">' + esc(pd.desc || '') + '</textarea></label>' +
             '<label class="small muted">Project notes<textarea data-bind="pnotes" rows="9" placeholder="Links, ideas, meeting notes, next steps…">' + esc(pd.notes || '') + '</textarea></label>' +
           '</div>' +
           '<div>' +
-            '<h3 class="gh">Tasks in this project</h3>' +
+            '<h3 class="gh">Tasks in This Project</h3>' +
             (ts.length ? '<ul class="list" style="list-style:none;margin:0 0 14px;padding:0">' + ts.map(taskRow).join('') + '</ul>' : '') +
             '<form class="addform" data-form="ptask">' +
               '<label class="grow"><span class="sr">New task for this project</span><input id="pt-title" type="text" placeholder="Add a step…" maxlength="140" required></label>' +
-              '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side quest</option></select></label>' +
-              '<label><span class="fl">Due date</span><input id="pt-due" type="date"></label>' +
-              '<label><span class="fl">Difficulty</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
-              '<label class="xpin"><span class="fl">XP points</span><input id="pt-xp" name="xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
-              '<button class="btn" type="submit">Add task</button>' +
+              '<label><span class="fl">Category</span><select id="pt-cat" name="cat" data-xpsync="1"><option value="work">Work</option><option value="personal">Personal</option><option value="side">Side Quest</option></select></label>' +
+              '<label><span class="fl">Due Date</span><input id="pt-due" type="date"></label>' +
+              '<label><span class="fl">Priority</span><select id="pt-rate" name="rate" data-xpsync="1">' + rateOpts(3) + '</select></label>' +
+              '<label class="xpin"><span class="fl">XP Points</span><input id="pt-xp" name="xp" type="number" min="0" max="500" value="' + baseXp('work', 3) + '" aria-label="XP for this task"></label>' +
+              '<button class="btn" type="submit">Add Task</button>' +
             '</form>' +
             '<h3 class="gh" style="margin-top:20px">Notes</h3>' +
             (S.notes.filter((n) => n.proj === name).length ? '<ul class="plist">' + S.notes.filter((n) => n.proj === name).map((n) => '<li><button class="linkbtn" type="button" data-act="gonote" data-id="' + n.id + '">' + esc(n.title || 'Untitled') + '</button></li>').join('') + '</ul>' : '<p class="small muted">No notes linked to this project yet.</p>') +
-            '<button class="btn ghost" type="button" data-act="pnewnote">New note for this project</button>' +
+            '<button class="btn ghost" type="button" data-act="pnewnote">New Note for This Project</button>' +
           '</div>' +
         '</div>' +
-        '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="pdel">Delete project</button></div>' +
+        '<div class="row between"><span></span><button class="btn ghost" type="button" data-act="pdel">Delete Project</button></div>' +
       '</div>';
   }
 
@@ -376,10 +584,10 @@
 
   function renderNotes() {
     const folders = uniq(S.notes.map((n) => n.folder || '').filter(Boolean));
-    fillSelect('#nf-folder', 'folder', 'All folders', folders, '<option value="__none">No folder</option>');
-    fillSelect('#nf-cat', 'cat', 'All categories', NOTE_CATS);
-    fillSelect('#nf-tag', 'tag', 'All tags', uniq([].concat.apply([], S.notes.map((n) => n.tags || []))));
-    fillSelect('#nf-proj', 'proj', 'All projects', uniq(S.notes.map((n) => n.proj || '').filter(Boolean)));
+    fillSelect('#nf-folder', 'folder', 'All Folders', folders, '<option value="__none">No Folder</option>');
+    fillSelect('#nf-cat', 'cat', 'All Categories', NOTE_CATS);
+    fillSelect('#nf-tag', 'tag', 'All Tags', uniq([].concat.apply([], S.notes.map((n) => n.tags || []))));
+    fillSelect('#nf-proj', 'proj', 'All Projects', uniq(S.notes.map((n) => n.proj || '').filter(Boolean)));
     $('#folders').innerHTML = folders.map((f) => '<option value="' + esc(f) + '">').join('');
     const q = U.nsearch.trim().toLowerCase(); const f = U.nf;
     const list = S.notes.filter((n) =>
@@ -391,9 +599,9 @@
     let html = ''; let last = null;
     list.forEach((n) => {
       const key = n.folder || '';
-      if (grouped && key !== last) html += '<li class="nfh">' + (key ? '📁 ' + esc(key) : 'No folder') + '</li>';
+      if (grouped && key !== last) html += '<li class="nfh">' + (key ? '📁 ' + esc(key) : 'No Folder') + '</li>';
       last = key;
-      const chips = '<span class="ntag cat">' + esc(noteCat(n)) + '</span>' + (n.proj ? '<span class="ntag pj">' + esc(n.proj) + '</span>' : '') + (n.tags || []).map((t) => '<span class="ntag">#' + esc(t) + '</span>').join('');
+      const chips = '<span class="ntag cat">' + esc(noteCat(n)) + '</span>' + (n.proj ? '<span class="ntag pj">' + esc(n.proj) + '</span>' : '') + (n.book && bookById(n.book) ? '<span class="ntag pj">📖 ' + esc(bookById(n.book).title) + '</span>' : '') + (n.tags || []).map((t) => '<span class="ntag">#' + esc(t) + '</span>').join('');
       html += '<li><button type="button" class="nitem" data-act="nopen" data-id="' + n.id + '" aria-pressed="' + (n.id === U.noteId) + '"><b>' + esc(n.title || 'Untitled') + '</b><small>' + esc((n.body || '').replace(/\s+/g, ' ').slice(0, 60) || 'Empty note') + '</small><span class="ntags">' + chips + '</span></button></li>';
     });
     $('#n-list').innerHTML = html || '<li class="empty">' + (S.notes.length ? 'No notes match these filters.' : 'No notes yet. Press New note.') + '</li>';
@@ -404,7 +612,7 @@
   }
   function loadEditor(n) {
     $('#n-title').value = n.title; $('#n-body').innerHTML = noteHtml(n); $('#n-folder').value = n.folder || '';
-    $('#n-cat').value = noteCat(n); $('#n-proj').value = n.proj || ''; $('#n-tags').value = (n.tags || []).join(', ');
+    $('#n-cat').value = noteCat(n); $('#n-proj').value = n.proj || ''; $('#n-book').innerHTML = '<option value="">No Book</option>' + S.books.map((b) => '<option value="' + b.id + '">' + esc(b.title) + '</option>').join(''); $('#n-book').value = n.book || ''; $('#n-tags').value = (n.tags || []).join(', ');
   }
   function noteMeta(n) {
     const d = new Date(n.updated);
@@ -463,12 +671,12 @@
       const b = document.querySelector('.rtebar [data-cmd="' + c + '"]'); if (b) b.setAttribute('aria-pressed', String(document.queryCommandState(c)));
     });
   }
-  function readImage(file, cb) {
+  function readImage(file, cb, max) {
     const fr = new FileReader();
     fr.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const k = Math.min(1, 900 / Math.max(img.width, img.height)); const w = Math.round(img.width * k); const h = Math.round(img.height * k);
+        const k = Math.min(1, (max || 900) / Math.max(img.width, img.height)); const w = Math.round(img.width * k); const h = Math.round(img.height * k);
         const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
         x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h); cb(c.toDataURL('image/jpeg', 0.8));
       };
@@ -498,9 +706,7 @@
   function renderNotesPage() {
     $('#notes-pane').classList.toggle('wide', U.nwide);
     $('#n-expand').setAttribute('aria-pressed', String(U.nwide)); $('#n-expand').textContent = U.nwide ? '⤡ Collapse' : '⤢ Expand';
-    $('#notes-pane').hidden = U.ntab !== 'notes'; $('#jar-pane').hidden = U.ntab !== 'jar';
-    $('#nt-notes').setAttribute('aria-pressed', U.ntab === 'notes'); $('#nt-jar').setAttribute('aria-pressed', U.ntab === 'jar');
-    if (U.ntab === 'notes') { renderNotes(); loadCurrent(); } else renderJar();
+    renderNotes(); loadCurrent();
   }
 
   // ---------- gratitude jar ----------
@@ -589,7 +795,14 @@
       '<path d="M92 14 V38 M112 14 V38 M132 14 V38 M152 14 V38 M172 14 V38" stroke="' + th.lid[1] + '" stroke-width="2" opacity=".35"/></svg>';
   }
 
-  function renderJar() {
+  function renderJar() { renderJarPage(); renderHomeJar(); }
+  function renderHomeJar() {
+    const no = curJarNo(); const items = S.jar.filter((g) => g.jarNo === no); const th = THEMES[no % THEMES.length];
+    let past = 0; for (let k = 0; k < no; k++) if (jarCount(k)) past++;
+    $('#home-jar').innerHTML = jarSvg(items, th, true);
+    $('#home-jar-sum').textContent = jarName(no) + ': ' + items.length + ' of ' + JAR_MAX + ' ' + th.noun + 's' + (past ? ' · ' + past + ' in your collection' : '') + '.';
+  }
+  function renderJarPage() {
     const cur = curJarNo();
     let view = U.jarView == null ? cur : U.jarView;
     if (view !== cur && !jarCount(view)) view = cur;
@@ -604,7 +817,7 @@
     const sel = items.find((g) => g.id === U.jarSel);
     $('#jar-read').textContent = sel ? '“' + sel.text + '” · ' + fmtDate(sel.date) : '';
     $('#jar-full').innerHTML = (n >= JAR_MAX ? '<p class="jarfull">This jar is full and now lives in your collection. 🎉</p>' : '') +
-      (view !== cur ? '<button class="btn" type="button" data-act="jarview" data-n="' + cur + '">Go to the current jar (Jar ' + (cur + 1) + ')</button>' : '');
+      (view !== cur ? '<button class="btn" type="button" data-act="jarview" data-n="' + cur + '">Go to the Current Jar (Jar ' + (cur + 1) + ')</button>' : '');
     $('#glist').innerHTML = items.slice().reverse().map((g) =>
       '<li class="gitem' + (g.id === U.jarSel ? ' sel' : '') + '"><svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" style="flex:none">' + itemG(th, g.t, g.c) + '</svg>' +
       '<button class="gtxt" type="button" data-act="shellopen" data-id="' + g.id + '"><span>' + esc(g.text) + '</span><small class="muted">' + fmtDate(g.date) + '</small></button>' +
@@ -699,11 +912,10 @@
   }
 
   function renderCal() {
-    $('#v-week').setAttribute('aria-pressed', U.view === 'week');
-    $('#v-month').setAttribute('aria-pressed', U.view === 'month');
+    if (U.mode !== 'cal') return;
     const t0 = todayKey();
     const H = holidayMap();
-    const tasksOn = (k) => S.tasks.filter((t) => t.due === k);
+    const tasksOn = (k) => S.tasks.filter((t) => t.due === k && (U.filter === 'all' || t.cat === U.filter));
     if (U.view === 'week') {
       const a = U.anchor; const mon = addDays(a, -((a.getDay() + 6) % 7)); const sun = addDays(mon, 6);
       $('#cal-title').textContent = 'Week of ' + MN[mon.getMonth()].slice(0, 3) + ' ' + mon.getDate() + ' – ' + MN[sun.getMonth()].slice(0, 3) + ' ' + sun.getDate();
@@ -772,7 +984,7 @@
     $('#ring').setAttribute('stroke-dashoffset', String(326.7 * (1 - P.left / DUR[P.mode])));
     $('#pomo-toggle').textContent = P.running ? 'Pause' : 'Start';
     $('#pomo-count').textContent = 'Focus rounds so far: ' + S.sessions + ' · each one earns +5 XP';
-    document.title = P.running ? pad(Math.floor(P.left / 60)) + ':' + pad(P.left % 60) + ' · Tide List' : 'Tide List';
+    document.title = P.running ? pad(Math.floor(P.left / 60)) + ':' + pad(P.left % 60) + ' · ' + siteName() : siteName();
   }
 
   setInterval(() => {
@@ -848,11 +1060,19 @@
       page = 'project';
       try { U.proj = decodeURIComponent(h.slice(8)); } catch (e) { U.proj = h.slice(8); }
     } else if (h === 'notes') page = 'notes';
+    else if (h === 'quests' || h === 'projects') page = 'quests';
+    else if (h === 'jar') page = 'jar';
+    else if (h === 'books') page = 'books';
+    else if (h.indexOf('book/') === 0) { page = 'book'; U.bookId = Number(h.slice(5)); }
     U.page = page;
-    ['home', 'project', 'notes'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
-    $('#nav-home').setAttribute('aria-current', page === 'notes' ? 'false' : 'page');
-    $('#nav-notes').setAttribute('aria-current', page === 'notes' ? 'page' : 'false');
+    ['home', 'project', 'notes', 'quests', 'books', 'book', 'jar'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
+    const navOf = { home: 'home', project: 'projects', notes: 'notes', quests: 'projects', books: 'books', book: 'books', jar: 'jar' }[page];
+    ['home', 'projects', 'books', 'notes', 'jar'].forEach((n) => $('#nav-' + n).setAttribute('aria-current', n === navOf ? 'page' : 'false'));
     if (page === 'project') renderProject();
+    if (page === 'quests') renderQuestsPage();
+    if (page === 'jar') renderJar();
+    if (page === 'books') renderBooksPage();
+    if (page === 'book') renderBook();
     if (page === 'notes') { if (!curNote() && S.notes.length) U.noteId = S.notes.slice().sort((a, b) => b.updated - a.updated)[0].id; renderNotesPage(); }
     window.scrollTo(0, 0);
   }
@@ -860,8 +1080,9 @@
 
   // ---------- refresh ----------
   function refresh(announce) {
-    renderTasks(); renderLevel(announce); renderQuests(); renderCal(); renderHabits();
+    renderTasks(); renderLevel(announce); renderQuests(); renderCal(); renderHabits(); renderHomeShelf();
     if (U.page === 'project') renderProject();
+    if (U.page === 'quests') renderQuestsPage();
   }
 
   // ---------- events ----------
@@ -882,7 +1103,36 @@
       }
     } else if (act === 'del') {
       S.tasks = S.tasks.filter((x) => x.id !== id); save(); refresh();
-    } else if (act === 'filter') { U.filter = el.dataset.v; renderTasks();
+    } else if (act === 'filter') { U.filter = el.dataset.v; renderTasks(); renderCal();
+    } else if (act === 'bkcoverdel') { const b = bookById(U.bookId); if (b) { b.cover = ''; save(); renderBook(); }
+    } else if (act === 'isbnfind') {
+      const f = el.closest('form'); const msg = $('#isbn-msg-add'); msg.textContent = 'Looking it up…'; el.disabled = true;
+      fetchIsbn(f.elements.bisbn.value).then((m) => {
+        U.isbnMeta = m; f.elements.btitle.value = m.title; if (m.author) f.elements.bauthor.value = m.author; if (m.pages) f.elements.bpages.value = m.pages;
+        msg.textContent = 'Found: ' + m.title + (m.author ? ' by ' + m.author : '') + '. Check it and press Put it on the shelf.';
+      }).catch((e) => { msg.textContent = isbnError(e); }).then(() => { el.disabled = false; });
+    } else if (act === 'bkfill') {
+      const b = bookById(U.bookId); if (!b) return; const msg = $('#isbn-msg-bk');
+      msg.textContent = 'Looking it up…'; el.disabled = true;
+      fetchIsbn(b.isbn).then((m) => {
+        const got = [];
+        [['title', 'title'], ['author', 'author'], ['genre', 'genre'], ['pages', 'pages'], ['publisher', 'publisher'], ['year', 'year'], ['about', 'about'], ['cover', 'cover']].forEach((p) => {
+          if (m[p[0]] && !b[p[1]]) { b[p[1]] = m[p[0]]; got.push(p[0]); }
+        });
+        b.isbn = m.isbn; save(); renderBook();
+        $('#isbn-msg-bk').textContent = got.length ? 'Filled in: ' + got.join(', ') + '. Fields you already filled were kept.' : 'Everything was already filled in.';
+      }).catch((e) => { msg.textContent = isbnError(e); el.disabled = false; });
+    } else if (act === 'bkcolor') { const b = bookById(U.bookId); if (b) { b.color = Number(el.dataset.v); save(); renderBook(); }
+    } else if (act === 'bkrate') { const b = bookById(U.bookId); if (b) { b.rating = Number(el.dataset.v); save(); renderBook(); }
+    } else if (act === 'bknewnote') {
+      const b = bookById(U.bookId); if (!b) return;
+      newNote({ book: b.id, folder: 'Books', cat: 'Study', title: 'Notes: ' + b.title, tags: ['book'] }); U.ntab = 'notes'; U.nf = { folder: '', cat: '', tag: '', proj: '' }; location.hash = '#/notes'; if (U.page === 'notes') renderNotesPage();
+    } else if (act === 'bkdel') {
+      const b = bookById(U.bookId);
+      if (b && confirm('Remove "' + b.title + '" from your shelf? Notes about it are kept.')) { S.books = S.books.filter((x) => x.id !== b.id); S.notes.forEach((n) => { if (n.book === b.id) n.book = ''; }); save(); location.hash = '#/books'; refresh(); }
+    } else if (act === 'pfilter') { U.pcat = el.dataset.v; renderQuestsPage();
+    } else if (act === 'bkmore') { U.bexp[el.dataset.v] = !U.bexp[el.dataset.v]; renderBooksPage();
+    } else if (act === 'tsort') { U.sort = el.dataset.v; renderTasks();
     } else if (act === 'evnew') { openEv(null, el.dataset.k);
     } else if (act === 'evedit') { const t = S.tasks.find((x) => x.id === id); if (t) openEv(t);
     } else if (act === 'evcancel') { $('#ev-dlg').close();
@@ -924,7 +1174,6 @@
     } else if (act === 'ins') { openIns(el.dataset.v);
     } else if (act === 'inscancel') { $('#ins-dlg').close();
     } else if (act === 'nexpand') { U.nwide = !U.nwide; renderNotesPage();
-    } else if (act === 'ntab') { U.ntab = el.dataset.v; renderNotesPage();
     } else if (act === 'gonote') { U.noteId = id; U.ntab = 'notes'; location.hash = '#/notes'; if (U.page === 'notes') renderNotesPage();
     } else if (act === 'pnewnote') { newNote({ proj: U.proj }); U.ntab = 'notes'; U.nf = { folder: '', cat: '', tag: '', proj: '' }; location.hash = '#/notes'; if (U.page === 'notes') renderNotesPage();
     } else if (act === 'shellopen') {
@@ -963,6 +1212,21 @@
       else if (b === 'ncat') n.cat = v; else if (b === 'nproj') n.proj = v.trim(); else n.tags = parseTags(v);
       n.updated = Date.now(); save(); noteMeta(n); renderNotes();
     }
+    else if (b === 'goalyear') { const n = Number(v); if (n >= 2000 && n <= 2100) { S.goalYear = n; save(); } }
+    else if (b === 'pcat') { const pd = S.pdata[U.proj] || (S.pdata[U.proj] = {}); pd.cat = v; save(); renderQuests(); }
+    else if (b === 'ppri') { const pd = S.pdata[U.proj] || (S.pdata[U.proj] = {}); pd.priority = Number(v) || 0; if (!pd.priority) delete pd.priority; save(); renderQuests(); }
+    else if (b === 'nbook') { const n = curNote(); if (!n) return; n.book = Number(v) || ''; n.updated = Date.now(); save(); noteMeta(n); renderNotes(); }
+    else if (b === 'bk') {
+      const bk = bookById(U.bookId); if (!bk) return; const f = e.target.dataset.f;
+      if (f === 'status') {
+        const was = bk.status; bk.status = v; const td = todayKey();
+        if (v === 'reading' && !bk.started) bk.started = td;
+        if (v === 'done') { if (!bk.finished) bk.finished = td; if (bk.pages) bk.page = bk.pages; if (!bk.started) bk.started = td; if (was !== 'done') toast('Book finished! +' + BOOK_XP + ' XP'); }
+        save(); renderBook(); renderLevel(was !== 'done' && v === 'done'); renderHomeShelf(); return;
+      }
+      bk[f] = (f === 'pages' || f === 'page' || f === 'year') ? Math.max(0, Number(v) || 0) : v;
+      save(); if (f === 'pages' || f === 'page') $('#bk-prog').innerHTML = bookProgHtml(bk); if (f === 'title') renderHomeShelf();
+    }
     else if (b === 'nsearch') { U.nsearch = v; renderNotes(); }
     else if (b === 'jarname') {
       if (!v.trim() || v.trim() === defaultJarName(U.viewNo)) delete S.jarNames[U.viewNo]; else S.jarNames[U.viewNo] = v.trim();
@@ -971,8 +1235,9 @@
   });
 
   // rich text editor: keep the selection while using the toolbar, plain paste, Ctrl/Cmd+click opens links
+  document.addEventListener('error', (e) => { if (e.target.classList && e.target.classList.contains('cover')) e.target.remove(); }, true);
   document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.rtebar')) e.preventDefault(); });
-  document.addEventListener('selectionchange', () => { if (U.page === 'notes' && U.ntab === 'notes') updateBar(); });
+  document.addEventListener('selectionchange', () => { if (U.page === 'notes') updateBar(); });
   document.addEventListener('paste', (e) => {
     if (!e.target.closest || !e.target.closest('#n-body')) return;
     const items = (e.clipboardData && e.clipboardData.items) || [];
@@ -997,6 +1262,14 @@
     if (t.dataset && t.dataset.xpsync) {
       const fe = t.closest('form').elements;
       fe.xp.value = baseXp(fe.cat.value, fe.rate.value);
+    } else if (t.dataset && t.dataset.bind === 'pname') {
+      const nn = t.value.trim().replace(/\s+/g, ' '); const old = U.proj;
+      if (!nn || nn === old) { t.value = old; return; }
+      if (stats().projects.some((p) => p.name === nn)) { toast('A project called "' + nn + '" already exists'); t.value = old; return; }
+      renameProject(old, nn); location.hash = projLink(nn); toast('Renamed to ' + nn);
+    } else if (t.dataset && t.dataset.bind === 'bkcover') {
+      const file = t.files && t.files[0]; const bk = bookById(U.bookId); if (!file || !bk) return;
+      readImage(file, (url) => { bk.cover = url; save(); renderBook(); toast('Cover saved'); }, 420);
     } else if (t.dataset && t.dataset.bind === 'jarname') {
       t.value = jarName(U.viewNo);
     } else if (t.dataset && t.dataset.nf) {
@@ -1026,12 +1299,20 @@
       const k = $('#hol-date').value; const v = $('#hol-name').value.trim(); if (!k || !v) return;
       S.holidays[k] = v; save(); $('#hol-name').value = ''; renderCal(); toast('Added ' + v);
     } else if (f === 'newproj') {
-      const v = $('#np-name').value.trim(); if (!v) return;
+      const fe = e.target.elements; const v = fe.pname.value.trim(); if (!v) return;
       if (!S.pdata[v]) S.pdata[v] = {};
-      const nd = Number($('#np-days').value) || 0;
+      S.pdata[v].cat = fe.pcat.value;
+      const nd = Number(fe.pdays.value) || 0;
       if (nd > 0) addTracker(v, nd, HABIT_XP);
-      $('#np-days').value = '';
-      save(); $('#np-name').value = ''; location.hash = projLink(v);
+      save(); location.hash = projLink(v);
+    } else if (f === 'book') {
+      const fe = e.target.elements; const title = fe.btitle.value.trim(); if (!title) return;
+      const st = fe.bstatus.value; const pages = Math.max(0, Number(fe.bpages.value) || 0); const td = todayKey();
+      const bk = { id: S.nextId++, title, author: fe.bauthor.value.trim(), genre: '', pages, page: st === 'done' ? pages : 0, year: 0, publisher: '', link: '', status: st, rating: 0, started: st === 'want' ? '' : td, finished: st === 'done' ? td : '', about: '', quote: '', isbn: '', cover: '', color: S.books.length % SPINES.length };
+      const m = U.isbnMeta; if (m && m.isbn === isbnNorm(fe.bisbn.value)) { bk.isbn = m.isbn; bk.genre = m.genre || ''; bk.publisher = m.publisher || ''; bk.year = m.year || 0; bk.about = m.about || ''; bk.cover = m.cover || ''; } else if (isbnNorm(fe.bisbn.value)) bk.isbn = isbnNorm(fe.bisbn.value);
+      U.isbnMeta = null;
+      S.books.push(bk); save(); if (st === 'done') toast('Finished book! +' + BOOK_XP + ' XP');
+      renderBooksPage(); renderHomeShelf(); renderLevel(st === 'done');
     } else if (f === 'ptask') {
       const title = $('#pt-title').value.trim(); if (!title) return;
       S.tasks.push({ id: S.nextId++, title, cat: $('#pt-cat').value, rating: Number($('#pt-rate').value), xp: Math.max(0, Number($('#pt-xp').value) || 0), proj: U.proj, due: $('#pt-due').value || '', done: false, doneAt: 0 });
@@ -1060,13 +1341,13 @@
         dlg.close(); insertImage(raw);
       }
     } else if (f === 'jar') {
-      const v = $('#jar-new').value.trim(); if (!v) return;
+      const gf = e.target.elements.gmsg; const v = gf.value.trim(); if (!v) return;
       const no = curJarNo(); const th = THEMES[no % THEMES.length];
       const g = { id: S.nextId++, text: v, date: todayKey(), jarNo: no, t: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 7), dx: Math.round((Math.random() - 0.5) * 6), dy: Math.round((Math.random() - 0.5) * 4), r: Math.round((Math.random() - 0.5) * 40) };
-      S.jar.push(g); U.jarNew = g.id; U.jarSel = g.id; U.jarView = no; save(); $('#jar-new').value = '';
+      S.jar.push(g); U.jarNew = g.id; U.jarSel = g.id; U.jarView = no; save(); gf.value = '';
       renderJar();
       toast(jarCount(no) >= JAR_MAX ? 'Jar full! It joins your collection. Your next message starts a new jar.' : 'A new ' + th.noun + ' joined your jar');
-      $('#jar-new').focus();
+      gf.focus();
       setTimeout(() => { U.jarNew = null; }, 1200);
     } else if (f === 'ptrack') {
       const d = Math.max(1, Number($('#ptr-days').value) || 30);
@@ -1112,8 +1393,9 @@
   $('#cal-prev').addEventListener('click', () => shift(-1));
   $('#cal-next').addEventListener('click', () => shift(1));
   $('#cal-today').addEventListener('click', () => { U.anchor = new Date(); renderCal(); });
-  $('#v-week').addEventListener('click', () => { U.view = 'week'; renderCal(); });
-  $('#v-month').addEventListener('click', () => { U.view = 'month'; renderCal(); });
+  $('#v-list').addEventListener('click', () => { U.mode = 'list'; renderTasks(); });
+  $('#v-week').addEventListener('click', () => { U.mode = 'cal'; U.view = 'week'; renderTasks(); renderCal(); });
+  $('#v-month').addEventListener('click', () => { U.mode = 'cal'; U.view = 'month'; renderTasks(); renderCal(); });
 
   $('#gcal-btn').addEventListener('click', connectGcal);
   $('#gcal-save').addEventListener('click', () => {
@@ -1148,7 +1430,7 @@
   $('#f-due').value = todayKey();
   $('#f-xp').value = baseXp($('#f-cat').value, $('#f-rate').value);
   $('#quote').value = S.quote;
-  renderGoals(); renderLevel(false); renderTasks(); renderQuests(); renderHabits(); renderPomo(); renderMusic(); renderGcal(); renderCal();
+  renderGoals(); renderLevel(false); renderTasks(); renderQuests(); renderHomeShelf(); renderJar(); renderSiteTitle(); renderHabits(); renderPomo(); renderMusic(); renderGcal(); renderCal();
   window.addEventListener('hashchange', route);
   route();
 })();

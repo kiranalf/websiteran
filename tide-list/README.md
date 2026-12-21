@@ -53,3 +53,27 @@ Semua data (tugas, goal, habit, catatan, dll.) disimpan di `localStorage` browse
 - Link atau lampiran: untuk PDF/Word, unggah dulu ke Google Drive lalu tempel link berbagi lewat tombol Link. Gambar dikecilkan dan disimpan di browser (localStorage), jadi banyak gambar besar bisa memenuhi penyimpanan.
 - Nama jar bisa diganti dengan mengetik di judul jar. Nama kosong mengembalikan nama bawaan.
 - Daily tracker kini berada di atas daftar task.
+
+## Tasks List digabung
+- Satu kartu dengan tiga tampilan: **List**, **Week**, **Month**. Filter Work/Personal/Side quest berlaku di semuanya.
+- List bisa dikelompokkan menurut **Deadline** atau **Priority** (bintang 1-5, dari yang tertinggi). Task yang sudah selesai disembunyikan di List, tetapi tetap tampil (dicoret) di Week dan Month.
+- Menu pilihan (Category, Difficulty) kini memakai gaya yang sama di semua browser, termasuk Safari.
+
+## Project Quest, Priority, Book Tracker
+- **Priority** menggantikan Difficulty: Lowest, Low, Normal, High, Highest (tetap tampil 1-5 bintang dan menyarankan XP).
+- Kartu Project quests di Home hanya menampilkan **3 project teratas** yang belum selesai, diurutkan menurut priority. Priority project bisa diatur di halaman project, atau otomatis mengikuti task terbuka dengan priority tertinggi.
+- Tab **Project Quest** (#/quests) berisi semua project, lemari trofi untuk project yang selesai, dan form project baru.
+- Tab **Books** (#/books): rak buku bergambar. Klik buku untuk membuka halamannya: info (penulis, genre, halaman, penerbit, tahun, link), progres halaman, rating bintang, kutipan favorit, dan catatan. Catatan buku juga muncul di tab Notes (folder Books, dengan kolom Book). Selesai membaca buku memberi +20 XP.
+
+## Pembaruan: edit nama, ISBN, cover
+- Nama project bisa diganti langsung di halaman project (semua task, tracker, dan catatan ikut berpindah). Tahun di "Goals for" juga bisa diubah.
+- Buku: masukkan ISBN lalu tekan Look up (atau "Fill from internet" di halaman buku) untuk mengisi judul, penulis, halaman, penerbit, tahun, dan cover dari Google Books / Open Library. Hanya nomor ISBN yang dikirim ke layanan itu, jadi butuh internet.
+- Cover buku bisa diunggah sendiri (Upload cover) dan disimpan di browser.
+- Tampilan baris task, halaman project, dan halaman buku disesuaikan untuk layar HP.
+
+## Navigasi, Gratitude Jar, Project, Paused
+- Tombol Home, Project, Books, Notes, dan Gratitude Jar kini jadi dock shortcut di sisi kanan layar (di HP berpindah ke bilah bawah).
+- Gratitude Jar punya halaman sendiri (#/jar), terpisah dari Notes. Di Home ada kartu Gratitude Jar ringkas dengan toples saat ini dan kolom pesan.
+- Tab Project (#/projects) mengelompokkan project menjadi Work, Personal, dan Side Quest. Tipe project dipilih saat membuat project atau di halaman project (kalau tidak, mengikuti kategori task terbanyak).
+- Buku punya status Paused. Daftar buku (Reading, Want to Read, Paused, Finished) ada di kartu My Books di bawah rak, menampilkan 3 buku per grup dengan tombol See More.
+- Judul "Tide List" di header bisa diganti (tombol pensil) dan tetap menjadi link ke Home. Judul kartu dan label memakai huruf besar di awal setiap kata.
